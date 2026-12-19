@@ -1,2 +1,4 @@
 /target
 *.mencatat-tmp
+# local-only helper scripts (installer, WSL launcher)
+/scripts/

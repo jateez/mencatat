@@ -34,7 +34,7 @@ meaning (delete word / char); in normal mode they close the tab / open replace.
   `␣fo` or `:font` picker, `:font Cascadia Mono`, `:fs 16`. Nerd Font glyphs drive the
   status bar icons (text fallbacks if no Nerd Font is installed).
 - **WSL**: `:e /home/me/notes.md` and `:e /mnt/c/...` work; files inside WSL are saved in
-  place so Linux permissions survive; `scripts/mencatat` opens files from a WSL shell.
+  place so Linux permissions survive.
 
 Leader is `Space` (as in the nvim config): `␣w` save, `␣ff`/`␣e` open, `␣fr` recent,
 `␣ft` theme, `␣fo` font, `␣fk` keys, `␣uw` wrap, `␣us` spell, `␣sr` replace, `␣q` quit. `:help` lists everything.
@@ -48,7 +48,6 @@ Needs Rust (MSVC) and the Windows SDK.
 ```powershell
 cargo run --release -- notes.txt
 cargo test
-powershell -ExecutionPolicy Bypass -File scripts\install.ps1   # copy to %LOCALAPPDATA%\Programs + Start Menu
 cargo run --example gen_icon                                   # re-render assets/icon.svg -> mencatat.ico
 ```
 
