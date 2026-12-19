@@ -1,0 +1,45 @@
+[package]
+name = "mencatat"
+version = "0.1.0"
+edition = "2024"
+description = "A minimalist, keyboard-driven text editor with vim motions, built on GPUI"
+
+[dependencies]
+gpui = "0.3"
+gpui_platform = "0.3"
+regex = "1"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+unicode-width = "0.2"
+
+# the same windows crate GPUI uses: spell checker, print dialog, GDI printing
+[target.'cfg(windows)'.dependencies]
+raw-window-handle = "0.6"
+windows = { version = "0.62", features = [
+    "Win32_Foundation",
+    "Win32_Globalization",
+    "Win32_Graphics_Gdi",
+    "Win32_Storage_Xps",
+    "Win32_System_Com",
+    "Win32_UI_Controls_Dialogs",
+] }
+
+[dev-dependencies]
+# only for `cargo run --example gen_icon`
+resvg = "0"
+ico = "0"
+
+[target.'cfg(windows)'.build-dependencies]
+winresource = "0"
+
+[profile.release]
+opt-level = 3
+# whole-program LTO and no unwinding tables: smaller exe, same speed
+lto = "fat"
+panic = "abort"
+codegen-units = 1
+strip = true
+
+# dependencies' debug info is most of the debug build's size on disk; our own crate keeps it
+[profile.dev.package."*"]
+debug = false

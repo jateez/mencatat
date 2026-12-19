@@ -1,0 +1,9 @@
+# Building from a \\wsl.localhost UNC path is slow and some build scripts
+# (shader compilation) dislike UNC paths, so keep build output on a local drive.
+[build]
+target-dir = "C:/Users/aryaj/.cargo-target/mencatat"
+
+# Control Flow Guard, the exploit mitigation Notepad ships with: indirect calls
+# are checked against a table of valid targets (marks the exe /guard:cf).
+[target.x86_64-pc-windows-msvc]
+rustflags = ["-C", "control-flow-guard"]

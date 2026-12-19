@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
+  <!--
+    Mencatat app icon.
+    Shapes borrow the presentation template's language (rounded frame, thin
+    inner stroke, four-point sparkle); colours are gruvbox + everforest, not
+    the template's blues.
+  -->
+  <defs>
+    <!-- gruvbox bg0 -> everforest bg0 -->
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#282828"/>
+      <stop offset="1" stop-color="#2d353b"/>
+    </linearGradient>
+    <!-- gruvbox fg -> everforest fg -->
+    <linearGradient id="paper" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ebdbb2"/>
+      <stop offset="1" stop-color="#d3c6aa"/>
+    </linearGradient>
+  </defs>
+
+  <!-- squircle tile + thin inner frame -->
+  <rect x="8" y="8" width="240" height="240" rx="56" fill="url(#bg)"/>
+  <rect x="20" y="20" width="216" height="216" rx="45" fill="none" stroke="#83c092" stroke-opacity="0.35" stroke-width="3"/>
+
+  <!-- note sheet with folded corner -->
+  <path d="M66 46 H146 L180 80 V198 a14 14 0 0 1 -14 14 H66 a14 14 0 0 1 -14 -14 V60 a14 14 0 0 1 14 -14 Z" fill="url(#paper)"/>
+  <path d="M146 46 V70 a10 10 0 0 0 10 10 H180 Z" fill="#a89984"/>
+
+  <!-- "text" lines -->
+  <rect x="70" y="96"  width="70" height="11" rx="5.5" fill="#fe8019"/> <!-- gruvbox orange -->
+  <rect x="70" y="118" width="92" height="11" rx="5.5" fill="#a7c080"/> <!-- everforest green -->
+  <rect x="70" y="140" width="46" height="11" rx="5.5" fill="#83c092"/> <!-- everforest aqua -->
+  <rect x="121" y="136" width="13" height="19" rx="2" fill="#d79921"/>  <!-- vim block cursor, gruvbox yellow -->
+  <rect x="70" y="162" width="78" height="11" rx="5.5" fill="#7c6f64" fill-opacity="0.75"/>
+  <rect x="70" y="184" width="54" height="11" rx="5.5" fill="#7c6f64" fill-opacity="0.5"/>
+
+  <!-- sparkles -->
+  <path d="M200 40 C203 60 206 63 226 66 C206 69 203 72 200 92 C197 72 194 69 174 66 C194 63 197 60 200 40 Z" fill="#a7c080"/>
+  <path d="M214 104 C215.5 112 217 113.5 225 115 C217 116.5 215.5 118 214 126 C212.5 118 211 116.5 203 115 C211 113.5 212.5 112 214 104 Z" fill="#e69875"/>
+</svg>
