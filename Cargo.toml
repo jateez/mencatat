@@ -3,6 +3,8 @@ name = "mencatat"
 version = "0.1.0"
 edition = "2024"
 description = "A minimalist, keyboard-driven text editor with vim motions, built on GPUI"
+license = "MIT"
+repository = "https://github.com/jateez/mencatat"
 
 [dependencies]
 gpui = "0.3"

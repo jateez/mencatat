@@ -73,3 +73,7 @@ lines) are shaped each frame; files load on a background thread; undo stores onl
 lines each edit touched (capped at 1000 steps / 64 MB); the character count is updated
 per edit, never recounted. Release builds use full LTO, `panic = abort` and Control Flow
 Guard, and carry no PDB path.
+
+## License
+
+[MIT](LICENSE) © 2026 Arya Wibowo Jati
