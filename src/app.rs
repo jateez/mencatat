@@ -2443,7 +2443,7 @@ impl Mencatat {
         )
     }
 
-    fn render_status(&mut self) -> gpui::Div {
+    fn render_status(&mut self, cx: &mut Context<Self>) -> gpui::Div {
         let t = self.theme;
         let mode = self.ed.mode;
         let mode_icon = match mode {
@@ -2487,6 +2487,8 @@ impl Mencatat {
             .h(px(self.line_h))
             .flex_none()
             .bg(c(t.status_bg))
+            .border_t_1()
+            .border_color(c(t.border))
             .text_color(c(t.status_fg))
             .child(
                 self.chip(mode_icon, "", mode.label())
@@ -2527,7 +2529,21 @@ impl Mencatat {
                 )
             })
             .when(self.config.wrap, |d| {
-                d.child(self.chip(icons::WRAP, "wrap", "").text_color(c(t.muted)))
+                d.child(
+                    self.chip(icons::WRAP, "wrap", "")
+                        .cursor_pointer()
+                        .text_color(c(t.muted))
+                        .hover(|s| s.bg(c(t.status_mid)).text_color(c(t.fg)))
+                        .on_mouse_down(
+                            MouseButton::Left,
+                            cx.listener(|this, _: &MouseDownEvent, _, cx| {
+                                cx.stop_propagation();
+                                this.config.wrap = !this.config.wrap;
+                                this.config.save();
+                                cx.notify();
+                            }),
+                        ),
+                )
             })
             .when(self.config.spell, |d| {
                 d.child(
@@ -2548,9 +2564,58 @@ impl Mencatat {
                 count,
             ))
             .when(self.config.zoom != 100, |d| {
-                d.child(self.chip(icons::ZOOM, "", format!("{}%", self.config.zoom)))
+                d.child(
+                    self.chip(icons::ZOOM, "", format!("{}%", self.config.zoom))
+                        .cursor_pointer()
+                        .hover(|s| s.bg(c(t.status_mid)))
+                        .on_mouse_down(
+                            MouseButton::Left,
+                            cx.listener(|this, _: &MouseDownEvent, _, cx| {
+                                cx.stop_propagation();
+                                this.config.zoom = 100;
+                                this.config.save();
+                                cx.notify();
+                            }),
+                        ),
+                )
             })
-            .child(self.chip(eol_icon, "", eol))
+            .child(
+                self.chip(icons::THEME, "", t.name)
+                    .cursor_pointer()
+                    .text_color(c(t.muted))
+                    .hover(|s| s.bg(c(t.status_mid)).text_color(c(t.fg)))
+                    .on_mouse_down(
+                        MouseButton::Left,
+                        cx.listener(|this, _: &MouseDownEvent, _, cx| {
+                            cx.stop_propagation();
+                            this.open_picker(PickerKind::Theme);
+                            cx.notify();
+                        }),
+                    ),
+            )
+            .child(
+                self.chip(eol_icon, "", eol)
+                    .cursor_pointer()
+                    .hover(|s| s.bg(c(t.status_mid)))
+                    .on_mouse_down(
+                        MouseButton::Left,
+                        cx.listener(|this, _: &MouseDownEvent, _, cx| {
+                            cx.stop_propagation();
+                            this.line_ending = match this.line_ending {
+                                LineEnding::Lf => LineEnding::Crlf,
+                                LineEnding::Crlf => LineEnding::Lf,
+                            };
+                            this.ed.info(format!(
+                                "fileformat={}",
+                                match this.line_ending {
+                                    LineEnding::Lf => "unix",
+                                    LineEnding::Crlf => "dos",
+                                }
+                            ));
+                            cx.notify();
+                        }),
+                    ),
+            )
             .child(self.chip(icons::ENCODING, "", enc))
             .child(
                 self.chip(icons::POSITION, "Ln", format!("{}:{col}", cur.row + 1))
@@ -2607,7 +2672,7 @@ impl Mencatat {
                 .border_1()
                 .border_color(c(t.border))
                 .rounded(px(6.0))
-                .shadow_lg()
+                .shadow(t.hard_shadow(3.0))
                 .p(px(8.0))
                 .on_mouse_down(
                     MouseButton::Left,
@@ -2713,7 +2778,9 @@ impl Mencatat {
                 let toggle = |label: &'static str, on: bool, which: u8| {
                     div()
                         .px(px(5.0))
-                        .rounded(px(3.0))
+                        .rounded(px(4.0))
+                        .border_1()
+                        .border_color(c(if on { t.gutter_active } else { t.border }))
                         .cursor_pointer()
                         .when(on, |d| d.bg(c(t.gutter_active)).text_color(c(t.bg)))
                         .when(!on, |d| {
@@ -2740,7 +2807,9 @@ impl Mencatat {
                 let action_btn = |label: &'static str, on_click: fn(&mut Self)| {
                     div()
                         .px(px(5.0))
-                        .rounded(px(3.0))
+                        .rounded(px(4.0))
+                        .border_1()
+                        .border_color(c(t.border))
                         .cursor_pointer()
                         .text_color(c(t.muted))
                         .hover(|s| s.bg(c(t.status_mid)).text_color(c(t.fg)))
@@ -2774,7 +2843,7 @@ impl Mencatat {
                     .border_1()
                     .border_color(c(t.border))
                     .rounded(px(6.0))
-                    .shadow_lg()
+                    .shadow(t.hard_shadow(3.0))
                     .on_mouse_down(
                         MouseButton::Left,
                         cx.listener(|_, _: &MouseDownEvent, _, cx| cx.stop_propagation()),
@@ -2895,6 +2964,7 @@ impl Mencatat {
                             }
                             row
                         });
+                let empty = p.filtered.is_empty();
                 Some(
                     shell.child(
                         panel(
@@ -2903,6 +2973,15 @@ impl Mencatat {
                             format!("{}/{}  ↑↓ ⏎ esc", p.filtered.len(), p.items.len()),
                         )
                         .child(div().pb(px(4.0)).child(input))
+                        .when(empty, |d| {
+                            d.child(
+                                div()
+                                    .px(px(6.0))
+                                    .py(px(4.0))
+                                    .text_color(c(t.muted))
+                                    .child("No matching items"),
+                            )
+                        })
                         .children(items),
                     ),
                 )
@@ -3147,7 +3226,7 @@ impl Render for Mencatat {
         }
         self.rows = infos;
 
-        let status = self.render_status();
+        let status = self.render_status(cx);
         let cmdline = self.render_cmdline();
         let overlay = self.render_overlay(width, height, cx);
         let tab_bar = self.render_tabs(cx);

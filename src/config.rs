@@ -49,7 +49,7 @@ pub struct SessionTab {
 impl Default for Config {
     fn default() -> Self {
         Self {
-            theme: "Gruvbox Dark".into(),
+            theme: "Geist Dark".into(),
             font_family: PREFERRED_FONTS[0].into(),
             font_size: 15.0,
             zoom: 100,

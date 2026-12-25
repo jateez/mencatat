@@ -5,7 +5,7 @@
 //! nvim `sainnhe/gruvbox-material` + lualine, Windows Terminal `Campbell`,
 //! and Windows 11 Notepad.
 
-use gpui::{Hsla, rgb, rgba};
+use gpui::{BoxShadow, Hsla, point, px, rgb, rgba};
 
 #[derive(Clone, Copy, Debug)]
 pub struct Theme {
@@ -48,9 +48,73 @@ impl Theme {
     pub fn sel(&self) -> Hsla {
         ca(self.selection)
     }
+
+    /// Crisp zero-blur offset shadow for floating overlays (Find/Replace, Picker, Help).
+    pub fn hard_shadow(&self, offset: f32) -> Vec<BoxShadow> {
+        let color = if self.dark { 0x000000 } else { self.border };
+        vec![BoxShadow {
+            color: c(color),
+            offset: point(px(offset), px(offset)),
+            blur_radius: px(0.0),
+            spread_radius: px(0.0),
+            inset: false,
+        }]
+    }
 }
 
 pub const THEMES: &[Theme] = &[
+    // Vercel Geist-inspired monochrome dark
+    Theme {
+        name: "Geist Dark",
+        dark: true,
+        bg: 0x0a0a0a,
+        fg: 0xfafafa,
+        muted: 0x8e8e98,
+        gutter: 0x52525b,
+        gutter_active: 0xfafafa,
+        cursor_line: 0x141416,
+        selection: 0x27272acc,
+        search_bg: 0xfafafa,
+        search_fg: 0x0a0a0a,
+        cursor: 0xfafafa,
+        cursor_text: 0x0a0a0a,
+        status_bg: 0x111113,
+        status_fg: 0xfafafa,
+        status_mid: 0x1c1c20,
+        normal: 0xfafafa,
+        insert: 0x22c55e,
+        visual: 0xf59e0b,
+        command: 0x3291ff,
+        error: 0xff5555,
+        panel: 0x121215,
+        border: 0x3f3f46,
+    },
+    // Vercel Geist-inspired crisp light
+    Theme {
+        name: "Geist Light",
+        dark: false,
+        bg: 0xffffff,
+        fg: 0x0a0a0a,
+        muted: 0x52525b,
+        gutter: 0xa1a1aa,
+        gutter_active: 0x0a0a0a,
+        cursor_line: 0xfafafa,
+        selection: 0xe4e4e7cc,
+        search_bg: 0x0a0a0a,
+        search_fg: 0xffffff,
+        cursor: 0x0a0a0a,
+        cursor_text: 0xffffff,
+        status_bg: 0xfafafa,
+        status_fg: 0x0a0a0a,
+        status_mid: 0xf4f4f5,
+        normal: 0x0a0a0a,
+        insert: 0x059669,
+        visual: 0xd97706,
+        command: 0x0070f3,
+        error: 0xdc2626,
+        panel: 0xffffff,
+        border: 0x18181b,
+    },
     // Zed "Gruvbox Dark" + lualine gruvbox colours
     Theme {
         name: "Gruvbox Dark",
