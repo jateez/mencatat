@@ -73,29 +73,44 @@ impl Speller {
 
     #[cfg(windows)]
     fn init(&mut self) {
-        use windows::Win32::Globalization::{GetUserDefaultLocaleName, ISpellCheckerFactory, SpellCheckerFactory};
-        use windows::Win32::System::Com::{CLSCTX_INPROC_SERVER, COINIT_APARTMENTTHREADED, CoCreateInstance, CoInitializeEx};
+        use windows::Win32::Globalization::{
+            GetUserDefaultLocaleName, ISpellCheckerFactory, SpellCheckerFactory,
+        };
+        use windows::Win32::System::Com::{
+            CLSCTX_INPROC_SERVER, COINIT_APARTMENTTHREADED, CoCreateInstance, CoInitializeEx,
+        };
         use windows::core::HSTRING;
         unsafe {
             // already initialised by the UI thread in practice; harmless otherwise
             let _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED);
-            let Ok(factory) = CoCreateInstance::<_, ISpellCheckerFactory>(&SpellCheckerFactory, None, CLSCTX_INPROC_SERVER) else {
+            let Ok(factory) = CoCreateInstance::<_, ISpellCheckerFactory>(
+                &SpellCheckerFactory,
+                None,
+                CLSCTX_INPROC_SERVER,
+            ) else {
                 return;
             };
             let mut buf = [0u16; 85];
             let n = GetUserDefaultLocaleName(&mut buf);
-            let user = if n > 1 { String::from_utf16_lossy(&buf[..n as usize - 1]) } else { String::new() };
+            let user = if n > 1 {
+                String::from_utf16_lossy(&buf[..n as usize - 1])
+            } else {
+                String::new()
+            };
             for lang in [user.as_str(), "en-US"] {
                 if lang.is_empty() {
                     continue;
                 }
                 let tag = HSTRING::from(lang);
-                if factory.IsSupported(&tag).map(|b| b.as_bool()).unwrap_or(false) {
-                    if let Ok(c) = factory.CreateSpellChecker(&tag) {
-                        self.checker = Some(c);
-                        self.lang = lang.to_string();
-                        return;
-                    }
+                if factory
+                    .IsSupported(&tag)
+                    .map(|b| b.as_bool())
+                    .unwrap_or(false)
+                    && let Ok(c) = factory.CreateSpellChecker(&tag)
+                {
+                    self.checker = Some(c);
+                    self.lang = lang.to_string();
+                    return;
                 }
             }
         }
@@ -108,10 +123,14 @@ impl Speller {
     fn check(&self, line: &str) -> Vec<(usize, usize)> {
         use windows::Win32::Globalization::ISpellingError;
         use windows::core::HSTRING;
-        let Some(checker) = &self.checker else { return Vec::new() };
+        let Some(checker) = &self.checker else {
+            return Vec::new();
+        };
         let mut out = Vec::new();
         unsafe {
-            let Ok(errors) = checker.Check(&HSTRING::from(line)) else { return out };
+            let Ok(errors) = checker.Check(&HSTRING::from(line)) else {
+                return out;
+            };
             loop {
                 let mut e: Option<ISpellingError> = None;
                 if errors.Next(&mut e).is_err() {
@@ -135,10 +154,14 @@ impl Speller {
     fn suggest_impl(&self, word: &str) -> Vec<String> {
         use windows::Win32::System::Com::CoTaskMemFree;
         use windows::core::{HSTRING, PWSTR};
-        let Some(checker) = &self.checker else { return Vec::new() };
+        let Some(checker) = &self.checker else {
+            return Vec::new();
+        };
         let mut out = Vec::new();
         unsafe {
-            let Ok(list) = checker.Suggest(&HSTRING::from(word)) else { return out };
+            let Ok(list) = checker.Suggest(&HSTRING::from(word)) else {
+                return out;
+            };
             loop {
                 let mut item = [PWSTR::null()];
                 let mut fetched = 0u32;
@@ -177,7 +200,11 @@ fn utf16_to_cols(line: &str, ranges: Vec<(usize, usize)>) -> Vec<(usize, usize)>
     }
     starts.push(u);
     let col = |off: usize| starts.partition_point(|&s| s < off);
-    ranges.into_iter().map(|(a, b)| (col(a), col(b))).filter(|(a, b)| b > a).collect()
+    ranges
+        .into_iter()
+        .map(|(a, b)| (col(a), col(b)))
+        .filter(|(a, b)| b > a)
+        .collect()
 }
 
 #[cfg(test)]

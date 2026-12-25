@@ -5,7 +5,13 @@ use std::path::PathBuf;
 
 /// The terminal font (Windows Terminal `profiles.defaults.font.face`),
 /// then sensible Windows monospace fallbacks.
-pub const PREFERRED_FONTS: &[&str] = &["Lilex Nerd Font Mono", "Lilex Nerd Font", "Lilex", "Cascadia Mono", "Consolas"];
+pub const PREFERRED_FONTS: &[&str] = &[
+    "Lilex Nerd Font Mono",
+    "Lilex Nerd Font",
+    "Lilex",
+    "Cascadia Mono",
+    "Consolas",
+];
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(default)]
@@ -82,7 +88,10 @@ impl Config {
             let _ = std::fs::create_dir_all(dir);
         }
         if let Ok(json) = serde_json::to_string_pretty(self) {
-            let _ = std::fs::write(path, json);
+            let tmp = path.with_extension("json.tmp");
+            if std::fs::write(&tmp, json).is_ok() && std::fs::rename(&tmp, &path).is_err() {
+                let _ = std::fs::remove_file(&tmp);
+            }
         }
     }
 

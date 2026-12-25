@@ -32,7 +32,9 @@ pub struct Buffer {
 
 impl Default for Buffer {
     fn default() -> Self {
-        Self { lines: vec![String::new()] }
+        Self {
+            lines: vec![String::new()],
+        }
     }
 }
 
@@ -40,7 +42,9 @@ impl Buffer {
     /// Builds a buffer from `\n`-separated text (no trailing-newline handling).
     #[cfg(test)]
     pub fn from_text(text: &str) -> Self {
-        Self { lines: text.split('\n').map(str::to_string).collect() }
+        Self {
+            lines: text.split('\n').map(str::to_string).collect(),
+        }
     }
 
     pub fn len(&self) -> usize {
@@ -111,9 +115,9 @@ impl Buffer {
         }
         let first = &self.lines[a.row];
         let mut out = first[byte_of(first, a.col)..].to_string();
-        for row in a.row + 1..b.row {
+        for line in &self.lines[a.row + 1..b.row] {
             out.push('\n');
-            out.push_str(&self.lines[row]);
+            out.push_str(line);
         }
         out.push('\n');
         let last = &self.lines[b.row];
