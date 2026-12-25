@@ -13,7 +13,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     for size in [16u32, 20, 24, 32, 40, 48, 64, 128, 256] {
         let mut pixmap = resvg::tiny_skia::Pixmap::new(size, size).ok_or("bad size")?;
         let scale = size as f32 / tree.size().width();
-        resvg::render(&tree, resvg::tiny_skia::Transform::from_scale(scale, scale), &mut pixmap.as_mut());
+        resvg::render(
+            &tree,
+            resvg::tiny_skia::Transform::from_scale(scale, scale),
+            &mut pixmap.as_mut(),
+        );
         let png = pixmap.encode_png()?;
         if matches!(size, 256 | 64) {
             std::fs::write(root.join(format!("assets/icon-{size}.png")), &png)?;

@@ -68,15 +68,16 @@ fn expand_tabs(line: &str) -> String {
 pub fn run(job: PrintJob) -> Result<Outcome, String> {
     use windows::Win32::Foundation::{GlobalFree, HWND, SIZE};
     use windows::Win32::Graphics::Gdi::{
-        CLIP_DEFAULT_PRECIS, CreateFontW, DEFAULT_CHARSET, DEFAULT_QUALITY, DeleteDC, DeleteObject, FW_NORMAL, GetDeviceCaps,
-        GetTextExtentExPointW, GetTextMetricsW, HGDIOBJ, HORZRES, LOGPIXELSX, LOGPIXELSY, OUT_DEFAULT_PRECIS, SelectObject,
-        TEXTMETRICW, TextOutW, VERTRES,
+        CLIP_DEFAULT_PRECIS, CreateFontW, DEFAULT_CHARSET, DEFAULT_QUALITY, DeleteDC, DeleteObject,
+        FW_NORMAL, GetDeviceCaps, GetTextExtentExPointW, GetTextMetricsW, HGDIOBJ, HORZRES,
+        LOGPIXELSX, LOGPIXELSY, OUT_DEFAULT_PRECIS, SelectObject, TEXTMETRICW, TextOutW, VERTRES,
     };
     use windows::Win32::Storage::Xps::{AbortDoc, DOCINFOW, EndDoc, EndPage, StartDocW, StartPage};
-    use windows::Win32::UI::Controls::Dialogs::{
-        PD_NOSELECTION, PD_PAGENUMS, PD_RETURNDC, PD_USEDEVMODECOPIESANDCOLLATE, PRINTDLGW, PrintDlgW,
-    };
     use windows::Win32::System::Com::{COINIT_APARTMENTTHREADED, CoInitializeEx, CoUninitialize};
+    use windows::Win32::UI::Controls::Dialogs::{
+        PD_NOSELECTION, PD_PAGENUMS, PD_RETURNDC, PD_USEDEVMODECOPIESANDCOLLATE, PRINTDLGW,
+        PrintDlgW,
+    };
     use windows::core::{HSTRING, PCWSTR};
 
     // this runs on its own thread; printer driver dialogs expect a COM apartment
@@ -116,17 +117,36 @@ pub fn run(job: PrintJob) -> Result<Outcome, String> {
             return Ok(Outcome::Cancelled);
         }
         let hdc = pd.hDC;
-        let range = if (pd.Flags & PD_PAGENUMS).0 != 0 { (pd.nFromPage as usize, pd.nToPage as usize) } else { (1, usize::MAX) };
+        let range = if (pd.Flags & PD_PAGENUMS).0 != 0 {
+            (pd.nFromPage as usize, pd.nToPage as usize)
+        } else {
+            (1, usize::MAX)
+        };
 
         let dpi_x = GetDeviceCaps(Some(hdc), LOGPIXELSX);
         let dpi_y = GetDeviceCaps(Some(hdc), LOGPIXELSY);
-        let (page_w, page_h) = (GetDeviceCaps(Some(hdc), HORZRES), GetDeviceCaps(Some(hdc), VERTRES));
+        let (page_w, page_h) = (
+            GetDeviceCaps(Some(hdc), HORZRES),
+            GetDeviceCaps(Some(hdc), VERTRES),
+        );
         let (mx, my) = (dpi_x * 3 / 4, dpi_y);
         let height = -((job.size_pt * dpi_y as f32 / 72.0).round() as i32);
         let face = HSTRING::from(job.font.as_str());
         let font = CreateFontW(
-            height, 0, 0, 0, FW_NORMAL.0 as i32, 0, 0, 0, DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, DEFAULT_QUALITY,
-            0, &face,
+            height,
+            0,
+            0,
+            0,
+            FW_NORMAL.0 as i32,
+            0,
+            0,
+            0,
+            DEFAULT_CHARSET,
+            OUT_DEFAULT_PRECIS,
+            CLIP_DEFAULT_PRECIS,
+            DEFAULT_QUALITY,
+            0,
+            &face,
         );
         let old = SelectObject(hdc, HGDIOBJ(font.0));
         let mut tm = TEXTMETRICW::default();
@@ -142,7 +162,15 @@ pub fn run(job: PrintJob) -> Result<Outcome, String> {
             let wide: Vec<u16> = chars.iter().collect::<String>().encode_utf16().collect();
             let mut fit = 0i32;
             let mut size = SIZE::default();
-            let _ = GetTextExtentExPointW(hdc, PCWSTR(wide.as_ptr()), wide.len() as i32, text_w, Some(&mut fit), None, &mut size);
+            let _ = GetTextExtentExPointW(
+                hdc,
+                PCWSTR(wide.as_ptr()),
+                wide.len() as i32,
+                text_w,
+                Some(&mut fit),
+                None,
+                &mut size,
+            );
             // `fit` counts UTF-16 units; convert back to chars
             let mut units = 0usize;
             let mut n = 0usize;
@@ -155,11 +183,19 @@ pub fn run(job: PrintJob) -> Result<Outcome, String> {
             }
             n
         };
-        let rows: Vec<String> = job.lines.iter().flat_map(|l| wrap_by(&expand_tabs(l), fits)).collect();
+        let rows: Vec<String> = job
+            .lines
+            .iter()
+            .flat_map(|l| wrap_by(&expand_tabs(l), fits))
+            .collect();
         let total_pages = rows.len().div_ceil(per_page).max(1);
 
         let doc_name = HSTRING::from(job.title.as_str());
-        let di = DOCINFOW { cbSize: std::mem::size_of::<DOCINFOW>() as i32, lpszDocName: PCWSTR(doc_name.as_ptr()), ..Default::default() };
+        let di = DOCINFOW {
+            cbSize: std::mem::size_of::<DOCINFOW>() as i32,
+            lpszDocName: PCWSTR(doc_name.as_ptr()),
+            ..Default::default()
+        };
         let cleanup = |hdc| {
             SelectObject(hdc, old);
             let _ = DeleteObject(HGDIOBJ(font.0));
@@ -173,7 +209,15 @@ pub fn run(job: PrintJob) -> Result<Outcome, String> {
         let centered = |text: &str, y: i32| {
             let wide: Vec<u16> = text.encode_utf16().collect();
             let mut size = SIZE::default();
-            let _ = GetTextExtentExPointW(hdc, PCWSTR(wide.as_ptr()), wide.len() as i32, 0, None, None, &mut size);
+            let _ = GetTextExtentExPointW(
+                hdc,
+                PCWSTR(wide.as_ptr()),
+                wide.len() as i32,
+                0,
+                None,
+                None,
+                &mut size,
+            );
             let _ = TextOutW(hdc, ((page_w - size.cx) / 2).max(mx), y, &wide);
         };
         let mut printed = 0;
@@ -216,7 +260,10 @@ mod tests {
     #[test]
     fn wraps_after_spaces_and_keeps_empty_lines() {
         let ten = |c: &[char]| c.len().min(10);
-        assert_eq!(wrap_by("hello world again", ten), vec!["hello ", "world ", "again"]);
+        assert_eq!(
+            wrap_by("hello world again", ten),
+            vec!["hello ", "world ", "again"]
+        );
         assert_eq!(wrap_by("abcdefghijklmno", ten), vec!["abcdefghij", "klmno"]);
         assert_eq!(wrap_by("", ten), vec![""]);
         assert_eq!(expand_tabs("a\tb"), "a   b");

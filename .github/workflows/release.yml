@@ -1,15 +1,22 @@
 name: Release
 
-# Push a tag such as v0.1.0 (matching the version in Cargo.toml) to build the
-# optimised exe and publish it as a GitHub Release. "Run workflow" on the
-# Actions tab builds the same exe as a downloadable artifact, without a release.
+# - Push to `release` or `release/**`: runs tests, builds the release exe, and
+#   publishes/updates a pre-release (`v<version>-rc`) for verification before
+#   merging into `main`.
+# - Push a version tag `v*.*.*` on `main`: verifies it matches Cargo.toml and
+#   publishes the final GitHub Release.
 on:
   push:
-    tags: ["v*"]
+    branches: [release, "release/**"]
+    tags: ["v*.*.*"]
   workflow_dispatch:
 
 permissions:
   contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
 
 env:
   CARGO_TARGET_DIR: target
@@ -25,14 +32,24 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
 
-      - name: Check the tag matches Cargo.toml
-        if: startsWith(github.ref, 'refs/tags/')
+      - name: Determine release version & mode
+        id: meta
         shell: pwsh
         run: |
           $version = (cargo metadata --no-deps --format-version 1 | ConvertFrom-Json).packages[0].version
-          if ("v$version" -ne "${{ github.ref_name }}") {
-            Write-Error "tag ${{ github.ref_name }} does not match Cargo.toml version $version"
-            exit 1
+          if ("${{ github.ref_type }}" -eq "tag") {
+            if ("v$version" -ne "${{ github.ref_name }}") {
+              Write-Error "tag ${{ github.ref_name }} does not match Cargo.toml version $version"
+              exit 1
+            }
+            "tag=${{ github.ref_name }}" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+            "prerelease=false" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+            "title=Mencatat ${{ github.ref_name }}" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+          } else {
+            $sha = "${{ github.sha }}".Substring(0, 7)
+            "tag=v$version-rc" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+            "prerelease=true" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+            "title=Mencatat v$version RC ($sha)" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
           }
 
       - name: Test
@@ -62,12 +79,21 @@ jobs:
             SHA256SUMS.txt
 
       - name: Publish GitHub Release
-        if: startsWith(github.ref, 'refs/tags/')
+        if: github.event_name == 'push'
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
-        run: >
-          gh release create "${{ github.ref_name }}"
-          dist/mencatat.exe mencatat-windows-x64.zip SHA256SUMS.txt
-          --title "Mencatat ${{ github.ref_name }}"
-          --generate-notes
+        run: |
+          $tag = "${{ steps.meta.outputs.tag }}"
+          $title = "${{ steps.meta.outputs.title }}"
+          if ("${{ steps.meta.outputs.prerelease }}" -eq "true") {
+            gh release view $tag 2>$null
+            if ($LASTEXITCODE -eq 0) {
+              gh release upload $tag dist/mencatat.exe mencatat-windows-x64.zip SHA256SUMS.txt --clobber
+              gh release edit $tag --title $title --target "${{ github.sha }}" --prerelease
+            } else {
+              gh release create $tag dist/mencatat.exe mencatat-windows-x64.zip SHA256SUMS.txt --title $title --target "${{ github.sha }}" --prerelease --generate-notes
+            }
+          } else {
+            gh release create $tag dist/mencatat.exe mencatat-windows-x64.zip SHA256SUMS.txt --title $title --generate-notes
+          }

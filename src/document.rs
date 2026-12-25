@@ -35,8 +35,16 @@ pub struct Loaded {
 
 fn decode_utf16(bytes: &[u8], le: bool) -> String {
     let units: Vec<u16> = bytes
-        .chunks_exact(2)
-        .map(|c| if le { u16::from_le_bytes([c[0], c[1]]) } else { u16::from_be_bytes([c[0], c[1]]) })
+        .as_chunks::<2>()
+        .0
+        .iter()
+        .map(|c| {
+            if le {
+                u16::from_le_bytes([c[0], c[1]])
+            } else {
+                u16::from_be_bytes([c[0], c[1]])
+            }
+        })
         .collect();
     String::from_utf16_lossy(&units)
 }
@@ -44,7 +52,10 @@ fn decode_utf16(bytes: &[u8], le: bool) -> String {
 pub fn decode(bytes: &[u8], default_ending: LineEnding) -> Loaded {
     let mut lossy = false;
     let (text, encoding) = if let Some(rest) = bytes.strip_prefix(&[0xEF, 0xBB, 0xBF]) {
-        (String::from_utf8_lossy(rest).into_owned(), Encoding::Utf8Bom)
+        (
+            String::from_utf8_lossy(rest).into_owned(),
+            Encoding::Utf8Bom,
+        )
     } else if let Some(rest) = bytes.strip_prefix(&[0xFF, 0xFE]) {
         (decode_utf16(rest, true), Encoding::Utf16Le)
     } else if let Some(rest) = bytes.strip_prefix(&[0xFE, 0xFF]) {
@@ -54,7 +65,10 @@ pub fn decode(bytes: &[u8], default_ending: LineEnding) -> Loaded {
             Ok(s) => (s, Encoding::Utf8),
             Err(e) => {
                 lossy = true;
-                (String::from_utf8_lossy(e.as_bytes()).into_owned(), Encoding::Utf8)
+                (
+                    String::from_utf8_lossy(e.as_bytes()).into_owned(),
+                    Encoding::Utf8,
+                )
             }
         }
     };
@@ -69,10 +83,21 @@ pub fn decode(bytes: &[u8], default_ending: LineEnding) -> Loaded {
     let trailing_newline = normalized.ends_with('\n');
     let body = normalized.strip_suffix('\n').unwrap_or(&normalized);
     let lines = body.split('\n').map(str::to_string).collect();
-    Loaded { lines, encoding, line_ending, trailing_newline, lossy }
+    Loaded {
+        lines,
+        encoding,
+        line_ending,
+        trailing_newline,
+        lossy,
+    }
 }
 
-pub fn encode(lines: &[String], encoding: Encoding, ending: LineEnding, trailing_newline: bool) -> Vec<u8> {
+pub fn encode(
+    lines: &[String],
+    encoding: Encoding,
+    ending: LineEnding,
+    trailing_newline: bool,
+) -> Vec<u8> {
     let mut text = lines.join(ending.as_str());
     if trailing_newline && !(lines.len() == 1 && lines[0].is_empty()) {
         text.push_str(ending.as_str());
@@ -130,7 +155,10 @@ mod tests {
         assert_eq!(l.encoding, Encoding::Utf8Bom);
         assert_eq!(l.line_ending, LineEnding::Crlf);
         assert!(l.trailing_newline);
-        assert_eq!(encode(&l.lines, l.encoding, l.line_ending, l.trailing_newline), bytes);
+        assert_eq!(
+            encode(&l.lines, l.encoding, l.line_ending, l.trailing_newline),
+            bytes
+        );
     }
 
     #[test]

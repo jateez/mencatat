@@ -6,18 +6,37 @@ use crate::vim::Editor;
 #[derive(Debug, PartialEq)]
 pub enum ExCmd {
     Done,
-    Write { path: Option<String>, quit: bool, force: bool },
-    Quit { force: bool },
+    Write {
+        path: Option<String>,
+        quit: bool,
+        force: bool,
+    },
+    Quit {
+        force: bool,
+    },
     /// `:qa` / `:wqa`: every tab.
-    QuitAll { force: bool, write: bool },
+    QuitAll {
+        force: bool,
+        write: bool,
+    },
     /// `:tabe [file]`, `:tabnew`.
     TabNew(Option<String>),
-    TabClose { force: bool },
+    TabClose {
+        force: bool,
+    },
     /// `:tabn` (+1), `:tabp` (-1), `:tabn N` (absolute, 1-based).
-    TabGo { delta: isize, to: Option<usize> },
+    TabGo {
+        delta: isize,
+        to: Option<usize>,
+    },
     Print,
-    Edit { path: Option<String>, force: bool },
-    New { force: bool },
+    Edit {
+        path: Option<String>,
+        force: bool,
+    },
+    New {
+        force: bool,
+    },
     SaveAs(String),
     Set(String),
     Theme(Option<String>),
@@ -115,13 +134,15 @@ pub fn run(ed: &mut Editor, line: &str) -> Result<ExCmd, String> {
     }
 
     // substitute: s/…/…/
-    if let Some(sub) = rest.strip_prefix("substitute").or_else(|| rest.strip_prefix('s')) {
-        if let Some((pat, rep, flags)) = split_sub(sub) {
-            let (a, b) = range.unwrap_or((ed.cursor.row, ed.cursor.row));
-            let n = ed.substitute(a, b, &pat, &rep, &flags)?;
-            ed.info(format!("{n} substitution{}", if n == 1 { "" } else { "s" }));
-            return Ok(ExCmd::Done);
-        }
+    if let Some(sub) = rest
+        .strip_prefix("substitute")
+        .or_else(|| rest.strip_prefix('s'))
+        && let Some((pat, rep, flags)) = split_sub(sub)
+    {
+        let (a, b) = range.unwrap_or((ed.cursor.row, ed.cursor.row));
+        let n = ed.substitute(a, b, &pat, &rep, &flags)?;
+        ed.info(format!("{n} substitution{}", if n == 1 { "" } else { "s" }));
+        return Ok(ExCmd::Done);
     }
 
     let (name, arg) = match rest.find(|c: char| c.is_whitespace()) {
@@ -133,29 +154,59 @@ pub fn run(ed: &mut Editor, line: &str) -> Result<ExCmd, String> {
     let arg_opt = (!arg.is_empty()).then(|| arg.to_string());
 
     Ok(match name {
-        "w" | "write" => ExCmd::Write { path: arg_opt, quit: false, force },
-        "wq" | "x" | "xit" | "exit" => ExCmd::Write { path: arg_opt, quit: true, force },
+        "w" | "write" => ExCmd::Write {
+            path: arg_opt,
+            quit: false,
+            force,
+        },
+        "wq" | "x" | "xit" | "exit" => ExCmd::Write {
+            path: arg_opt,
+            quit: true,
+            force,
+        },
         "up" | "update" => {
             if ed.is_dirty() {
-                ExCmd::Write { path: None, quit: false, force }
+                ExCmd::Write {
+                    path: None,
+                    quit: false,
+                    force,
+                }
             } else {
                 ExCmd::Done
             }
         }
         "q" | "quit" | "close" => ExCmd::Quit { force },
-        "qa" | "qall" | "quita" | "quitall" => ExCmd::QuitAll { force, write: false },
+        "qa" | "qall" | "quita" | "quitall" => ExCmd::QuitAll {
+            force,
+            write: false,
+        },
         "wqa" | "wqall" | "xa" | "xall" => ExCmd::QuitAll { force, write: true },
         "tabe" | "tabedit" | "tabnew" => ExCmd::TabNew(arg_opt),
         "tabc" | "tabclose" => ExCmd::TabClose { force },
         "tabn" | "tabnext" => match arg.parse::<usize>() {
-            Ok(n) => ExCmd::TabGo { delta: 0, to: Some(n) },
+            Ok(n) => ExCmd::TabGo {
+                delta: 0,
+                to: Some(n),
+            },
             Err(_) => ExCmd::TabGo { delta: 1, to: None },
         },
-        "tabp" | "tabprevious" | "tabN" | "tabNext" => ExCmd::TabGo { delta: -1, to: None },
-        "tabfir" | "tabfirst" | "tabr" | "tabrewind" => ExCmd::TabGo { delta: 0, to: Some(1) },
-        "tabl" | "tablast" => ExCmd::TabGo { delta: 0, to: Some(usize::MAX) },
+        "tabp" | "tabprevious" | "tabN" | "tabNext" => ExCmd::TabGo {
+            delta: -1,
+            to: None,
+        },
+        "tabfir" | "tabfirst" | "tabr" | "tabrewind" => ExCmd::TabGo {
+            delta: 0,
+            to: Some(1),
+        },
+        "tabl" | "tablast" => ExCmd::TabGo {
+            delta: 0,
+            to: Some(usize::MAX),
+        },
         "ha" | "hardcopy" => ExCmd::Print,
-        "e" | "edit" => ExCmd::Edit { path: arg_opt, force },
+        "e" | "edit" => ExCmd::Edit {
+            path: arg_opt,
+            force,
+        },
         "enew" | "new" | "ene" => ExCmd::New { force },
         "sav" | "saveas" => ExCmd::SaveAs(arg_opt.ok_or("E471: Argument required")?),
         "se" | "set" => ExCmd::Set(arg.to_string()),
@@ -185,13 +236,51 @@ mod tests {
     #[test]
     fn parses_commands() {
         let mut e = ed("a\nb\nc");
-        assert_eq!(run(&mut e, "w").unwrap(), ExCmd::Write { path: None, quit: false, force: false });
-        assert_eq!(run(&mut e, "wq!").unwrap(), ExCmd::Write { path: None, quit: true, force: true });
-        assert_eq!(run(&mut e, "e C:\\notes\\todo.txt").unwrap(), ExCmd::Edit { path: Some("C:\\notes\\todo.txt".into()), force: false });
-        assert_eq!(run(&mut e, "colo gruvbox light").unwrap(), ExCmd::Theme(Some("gruvbox light".into())));
-        assert_eq!(run(&mut e, "tabe notes.md").unwrap(), ExCmd::TabNew(Some("notes.md".into())));
-        assert_eq!(run(&mut e, "tabn 3").unwrap(), ExCmd::TabGo { delta: 0, to: Some(3) });
-        assert_eq!(run(&mut e, "wqa").unwrap(), ExCmd::QuitAll { force: false, write: true });
+        assert_eq!(
+            run(&mut e, "w").unwrap(),
+            ExCmd::Write {
+                path: None,
+                quit: false,
+                force: false
+            }
+        );
+        assert_eq!(
+            run(&mut e, "wq!").unwrap(),
+            ExCmd::Write {
+                path: None,
+                quit: true,
+                force: true
+            }
+        );
+        assert_eq!(
+            run(&mut e, "e C:\\notes\\todo.txt").unwrap(),
+            ExCmd::Edit {
+                path: Some("C:\\notes\\todo.txt".into()),
+                force: false
+            }
+        );
+        assert_eq!(
+            run(&mut e, "colo gruvbox light").unwrap(),
+            ExCmd::Theme(Some("gruvbox light".into()))
+        );
+        assert_eq!(
+            run(&mut e, "tabe notes.md").unwrap(),
+            ExCmd::TabNew(Some("notes.md".into()))
+        );
+        assert_eq!(
+            run(&mut e, "tabn 3").unwrap(),
+            ExCmd::TabGo {
+                delta: 0,
+                to: Some(3)
+            }
+        );
+        assert_eq!(
+            run(&mut e, "wqa").unwrap(),
+            ExCmd::QuitAll {
+                force: false,
+                write: true
+            }
+        );
         assert_eq!(run(&mut e, "ha").unwrap(), ExCmd::Print);
         assert!(run(&mut e, "bogus").is_err());
     }

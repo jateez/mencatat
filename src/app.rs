@@ -5,8 +5,9 @@ use std::path::{Path, PathBuf};
 
 use gpui::prelude::*;
 use gpui::{
-    App, ClipboardItem, Context, FocusHandle, FontWeight, HighlightStyle, KeyDownEvent, Keystroke, MouseButton,
-    MouseDownEvent, PathPromptOptions, PromptLevel, ScrollEvent, SharedString, StyledText, UnderlineStyle, Window, div, px,
+    App, ClipboardItem, Context, FocusHandle, FontWeight, HighlightStyle, KeyDownEvent, Keystroke,
+    MouseButton, MouseDownEvent, PathPromptOptions, PromptLevel, ScrollEvent, SharedString,
+    StyledText, UnderlineStyle, Window, div, px,
 };
 use regex::Regex;
 use unicode_width::UnicodeWidthChar;
@@ -86,8 +87,19 @@ struct Picker {
 
 impl Picker {
     fn new(kind: PickerKind, items: Vec<String>, current: &str) -> Self {
-        let mut p = Self { kind, query: String::new(), filtered: (0..items.len()).collect(), items, selected: 0, original: current.to_string() };
-        p.selected = p.filtered.iter().position(|&i| p.items[i] == current).unwrap_or(0);
+        let mut p = Self {
+            kind,
+            query: String::new(),
+            filtered: (0..items.len()).collect(),
+            items,
+            selected: 0,
+            original: current.to_string(),
+        };
+        p.selected = p
+            .filtered
+            .iter()
+            .position(|&i| p.items[i] == current)
+            .unwrap_or(0);
         p
     }
 
@@ -105,7 +117,9 @@ impl Picker {
     }
 
     fn current(&self) -> Option<&str> {
-        self.filtered.get(self.selected).map(|&i| self.items[i].as_str())
+        self.filtered
+            .get(self.selected)
+            .map(|&i| self.items[i].as_str())
     }
 }
 
@@ -149,14 +163,29 @@ impl FindState {
         if self.query.is_empty() {
             return None;
         }
-        let body = if self.regex { self.query.clone() } else { regex::escape(&self.query) };
-        let body = if self.whole_word { format!(r"\b(?:{body})\b") } else { body };
-        Some(format!("{}{body}", if self.match_case { "(?-i)" } else { "(?i)" }))
+        let body = if self.regex {
+            self.query.clone()
+        } else {
+            regex::escape(&self.query)
+        };
+        let body = if self.whole_word {
+            format!(r"\b(?:{body})\b")
+        } else {
+            body
+        };
+        Some(format!(
+            "{}{body}",
+            if self.match_case { "(?-i)" } else { "(?i)" }
+        ))
     }
 
     /// Replacement in regex-crate syntax (`$1` only in regex mode).
     fn replacement(&self) -> String {
-        if self.regex { self.replace.clone() } else { self.replace.replace('$', "$$") }
+        if self.regex {
+            self.replace.clone()
+        } else {
+            self.replace.replace('$', "$$")
+        }
     }
 }
 
@@ -211,11 +240,18 @@ fn load_editor(path: &Path, ending: LineEnding) -> std::io::Result<LoadedDoc> {
     let doc = document::load(path, ending)?;
     let mut ed = Editor::new();
     ed.load(doc.lines);
-    Ok(LoadedDoc { ed, encoding: doc.encoding, line_ending: doc.line_ending, trailing_newline: doc.trailing_newline, lossy: doc.lossy })
+    Ok(LoadedDoc {
+        ed,
+        encoding: doc.encoding,
+        line_ending: doc.line_ending,
+        trailing_newline: doc.trailing_newline,
+        lossy: doc.lossy,
+    })
 }
 
 fn same_path(a: &Path, b: &Path) -> bool {
-    a.to_string_lossy().eq_ignore_ascii_case(&b.to_string_lossy())
+    a.to_string_lossy()
+        .eq_ignore_ascii_case(&b.to_string_lossy())
 }
 
 /// The native window handle, used as the owner of the print dialog.
@@ -255,13 +291,17 @@ fn visible_window(line: &str, h_scroll: usize, cols: usize) -> (usize, usize, us
             start = Some(i);
             base = cells;
         }
-        if cells >= h_scroll + cols + 1 {
+        if cells > h_scroll + cols {
             return (start.unwrap_or(i), i, base);
         }
         cells += w;
     }
     let len = line.chars().count();
-    (start.unwrap_or(len), len, if start.is_some() { base } else { cells })
+    (
+        start.unwrap_or(len),
+        len,
+        if start.is_some() { base } else { cells },
+    )
 }
 
 pub struct Mencatat {
@@ -307,7 +347,9 @@ fn expand_path(raw: &str, base: Option<&Path>) -> PathBuf {
         return p;
     }
     let p = if let Some(rest) = raw.strip_prefix("~/").or_else(|| raw.strip_prefix("~\\")) {
-        let home = std::env::var_os("USERPROFILE").or_else(|| std::env::var_os("HOME")).unwrap_or_default();
+        let home = std::env::var_os("USERPROFILE")
+            .or_else(|| std::env::var_os("HOME"))
+            .unwrap_or_default();
         PathBuf::from(home).join(rest)
     } else {
         PathBuf::from(raw)
@@ -322,7 +364,11 @@ fn expand_path(raw: &str, base: Option<&Path>) -> PathBuf {
 }
 
 fn cell_width(ch: char, cell: usize) -> usize {
-    if ch == '\t' { TAB - cell % TAB } else { ch.width().unwrap_or(1) }
+    if ch == '\t' {
+        TAB - cell % TAB
+    } else {
+        ch.width().unwrap_or(1)
+    }
 }
 
 /// Splits a line into screen rows of at most `cols` cells, breaking after
@@ -383,7 +429,12 @@ enum Hl {
 }
 
 impl Mencatat {
-    pub fn new(config: Config, file: Option<PathBuf>, window: &mut Window, cx: &mut Context<Self>) -> Self {
+    pub fn new(
+        config: Config,
+        file: Option<PathBuf>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
         let focus = cx.focus_handle();
         window.focus(&focus, cx);
         let theme = theme::find(&config.theme).unwrap_or_else(theme::default_theme);
@@ -399,12 +450,20 @@ impl Mencatat {
             .find(|f| has(f))
             .unwrap_or("Consolas")
             .to_string();
-        let line_ending = if config.default_line_ending.eq_ignore_ascii_case("crlf") { LineEnding::Crlf } else { LineEnding::Lf };
-        let icon_font = ["Lilex Nerd Font Mono", "Symbols Nerd Font Mono", "Symbols Nerd Font"]
-            .iter()
-            .find(|f| has(f))
-            .map(|f| f.to_string())
-            .or_else(|| font_names.iter().find(|n| n.contains("Nerd Font")).cloned());
+        let line_ending = if config.default_line_ending.eq_ignore_ascii_case("crlf") {
+            LineEnding::Crlf
+        } else {
+            LineEnding::Lf
+        };
+        let icon_font = [
+            "Lilex Nerd Font Mono",
+            "Symbols Nerd Font Mono",
+            "Symbols Nerd Font",
+        ]
+        .iter()
+        .find(|f| has(f))
+        .map(|f| f.to_string())
+        .or_else(|| font_names.iter().find(|n| n.contains("Nerd Font")).cloned());
         let mut this = Self {
             doc_id: 1,
             ed: Editor::new(),
@@ -437,7 +496,10 @@ impl Mencatat {
             title: String::new(),
         };
         if this.font_family != this.config.font_family {
-            this.ed.info(format!("font \"{}\" not found, using {}", this.config.font_family, this.font_family));
+            this.ed.info(format!(
+                "font \"{}\" not found, using {}",
+                this.config.font_family, this.font_family
+            ));
         }
         // reopen the tabs from last time, then the file we were launched with
         let session = std::mem::take(&mut this.config.session);
@@ -515,7 +577,9 @@ impl Mencatat {
         }
         let cur = self.take_doc();
         self.tabs[self.active] = Some(cur);
-        let next = self.tabs[i].take().expect("inactive tab holds its document");
+        let next = self.tabs[i]
+            .take()
+            .expect("inactive tab holds its document");
         self.active = i;
         self.put_doc(next);
     }
@@ -537,7 +601,11 @@ impl Mencatat {
 
     /// An untitled, unchanged, empty tab that a newly opened file can reuse.
     fn is_pristine(&self) -> bool {
-        self.file.is_none() && !self.ed.is_dirty() && !self.loading && self.ed.buf.len() == 1 && self.ed.buf.line(0).is_empty()
+        self.file.is_none()
+            && !self.ed.is_dirty()
+            && !self.loading
+            && self.ed.buf.len() == 1
+            && self.ed.buf.line(0).is_empty()
     }
 
     /// Opens `path` the Notepad way: switch to it if it is already open, reuse
@@ -546,7 +614,11 @@ impl Mencatat {
         if self.file.as_deref().is_some_and(|f| same_path(f, &path)) {
             return;
         }
-        if let Some(i) = self.tabs.iter().position(|t| t.as_ref().and_then(|d| d.file.as_deref()).is_some_and(|f| same_path(f, &path))) {
+        if let Some(i) = self.tabs.iter().position(|t| {
+            t.as_ref()
+                .and_then(|d| d.file.as_deref())
+                .is_some_and(|f| same_path(f, &path))
+        }) {
             self.switch_tab(i);
             return;
         }
@@ -565,10 +637,14 @@ impl Mencatat {
         let old = self.take_doc();
         self.tabs.remove(self.active);
         self.active = self.active.min(self.tabs.len() - 1);
-        let next = self.tabs[self.active].take().expect("inactive tab holds its document");
+        let next = self.tabs[self.active]
+            .take()
+            .expect("inactive tab holds its document");
         self.put_doc(next);
         // a big buffer is freed off the UI thread
-        cx.background_executor().spawn(async move { drop(old) }).detach();
+        cx.background_executor()
+            .spawn(async move { drop(old) })
+            .detach();
     }
 
     /// Ctrl-W: closes the active tab, asking first if it has unsaved changes.
@@ -578,10 +654,19 @@ impl Mencatat {
             return;
         }
         let msg = format!("Do you want to save changes to {}?", self.display_name());
-        let answer = window.prompt(PromptLevel::Warning, &msg, None, &["Save", "Don't save", "Cancel"], cx);
+        let answer = window.prompt(
+            PromptLevel::Warning,
+            &msg,
+            None,
+            &["Save", "Don't save", "Cancel"],
+            cx,
+        );
         cx.spawn_in(window, async move |this, cx| match answer.await {
             Ok(0) => {
-                this.update_in(cx, |this, window, cx| this.write(None, Then::CloseTab, window, cx)).ok();
+                this.update_in(cx, |this, window, cx| {
+                    this.write(None, Then::CloseTab, window, cx)
+                })
+                .ok();
             }
             Ok(1) => {
                 this.update_in(cx, |this, _, cx| {
@@ -623,7 +708,11 @@ impl Mencatat {
                 active = session.len();
             }
             let (row, col) = restore.unwrap_or((cursor.row, cursor.col));
-            session.push(SessionTab { path: file.display().to_string(), row, col });
+            session.push(SessionTab {
+                path: file.display().to_string(),
+                row,
+                col,
+            });
         }
         self.config.session = session;
         self.config.session_active = active;
@@ -638,7 +727,11 @@ impl Mencatat {
     /// Closing the window: walk the dirty tabs one by one (save, discard or
     /// cancel), then quit.
     fn close_all(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let first_dirty = if self.ed.is_dirty() { Some(self.active) } else { self.tab_states().iter().position(|t| t.1) };
+        let first_dirty = if self.ed.is_dirty() {
+            Some(self.active)
+        } else {
+            self.tab_states().iter().position(|t| t.1)
+        };
         let Some(i) = first_dirty else {
             self.quit_app(cx);
             return;
@@ -646,10 +739,19 @@ impl Mencatat {
         self.switch_tab(i);
         cx.notify();
         let msg = format!("Do you want to save changes to {}?", self.display_name());
-        let answer = window.prompt(PromptLevel::Warning, &msg, None, &["Save", "Don't save", "Cancel"], cx);
+        let answer = window.prompt(
+            PromptLevel::Warning,
+            &msg,
+            None,
+            &["Save", "Don't save", "Cancel"],
+            cx,
+        );
         cx.spawn_in(window, async move |this, cx| match answer.await {
             Ok(0) => {
-                this.update_in(cx, |this, window, cx| this.write(None, Then::CloseAll, window, cx)).ok();
+                this.update_in(cx, |this, window, cx| {
+                    this.write(None, Then::CloseAll, window, cx)
+                })
+                .ok();
             }
             Ok(1) => {
                 this.update_in(cx, |this, window, cx| {
@@ -675,8 +777,14 @@ impl Mencatat {
             let Some(path) = self.file.clone() else {
                 return Err("E141: No file name for buffer".into());
             };
-            let bytes = document::encode(&self.ed.buf.lines, self.encoding, self.line_ending, self.trailing_newline);
-            document::save(&path, &bytes).map_err(|e| format!("E212: Can't open file for writing: {e}"))?;
+            let bytes = document::encode(
+                &self.ed.buf.lines,
+                self.encoding,
+                self.line_ending,
+                self.trailing_newline,
+            );
+            document::save(&path, &bytes)
+                .map_err(|e| format!("E212: Can't open file for writing: {e}"))?;
             self.ed.mark_saved();
         }
         self.switch_tab(orig);
@@ -696,11 +804,18 @@ impl Mencatat {
     }
 
     fn base_dir(&self) -> Option<PathBuf> {
-        self.file.as_ref().and_then(|p| p.parent()).map(Path::to_path_buf)
+        self.file
+            .as_ref()
+            .and_then(|p| p.parent())
+            .map(Path::to_path_buf)
     }
 
     fn default_ending(&self) -> LineEnding {
-        if self.config.default_line_ending.eq_ignore_ascii_case("crlf") { LineEnding::Crlf } else { LineEnding::Lf }
+        if self.config.default_line_ending.eq_ignore_ascii_case("crlf") {
+            LineEnding::Crlf
+        } else {
+            LineEnding::Lf
+        }
     }
 
     // -- files ------------------------------------------------------------------
@@ -710,7 +825,8 @@ impl Mencatat {
     /// window stays responsive.
     fn open_path(&mut self, path: PathBuf, force: bool, cx: &mut Context<Self>) {
         if self.ed.is_dirty() && !force {
-            self.ed.error("E37: No write since last change (add ! to override)");
+            self.ed
+                .error("E37: No write since last change (add ! to override)");
             return;
         }
         let name = path.display().to_string();
@@ -745,15 +861,26 @@ impl Mencatat {
     }
 
     /// Swaps a background-loaded file into its tab (wherever that tab is now).
-    fn finish_load(&mut self, id: u64, path: PathBuf, result: std::io::Result<LoadedDoc>, cx: &mut Context<Self>) {
-        let slot = self.tabs.iter().position(|t| t.as_ref().is_some_and(|d| d.id == id));
+    fn finish_load(
+        &mut self,
+        id: u64,
+        path: PathBuf,
+        result: std::io::Result<LoadedDoc>,
+        cx: &mut Context<Self>,
+    ) {
+        let slot = self
+            .tabs
+            .iter()
+            .position(|t| t.as_ref().is_some_and(|d| d.id == id));
         let is_active = self.doc_id == id;
         let mut doc = match (is_active, slot) {
             (true, _) => self.take_doc(),
             (false, Some(i)) => self.tabs[i].take().expect("slot holds a document"),
             // the tab was closed while loading: free the result off the UI thread
             (false, None) => {
-                cx.background_executor().spawn(async move { drop(result) }).detach();
+                cx.background_executor()
+                    .spawn(async move { drop(result) })
+                    .detach();
                 return;
             }
         };
@@ -768,10 +895,16 @@ impl Mencatat {
                     if let Some((row, col)) = doc.restore_cursor.take() {
                         ed.place_cursor(row, col);
                     }
-                    let lossy = if loaded.lossy { " [invalid UTF-8 replaced]" } else { "" };
+                    let lossy = if loaded.lossy {
+                        " [invalid UTF-8 replaced]"
+                    } else {
+                        ""
+                    };
                     ed.info(format!("\"{name}\" {}L{lossy}", ed.buf.len()));
                     let old = std::mem::replace(&mut doc.ed, ed);
-                    cx.background_executor().spawn(async move { drop(old) }).detach();
+                    cx.background_executor()
+                        .spawn(async move { drop(old) })
+                        .detach();
                     doc.encoding = loaded.encoding;
                     doc.line_ending = loaded.line_ending;
                     doc.trailing_newline = loaded.trailing_newline;
@@ -789,7 +922,8 @@ impl Mencatat {
 
     fn new_buffer(&mut self, force: bool) {
         if self.ed.is_dirty() && !force {
-            self.ed.error("E37: No write since last change (add ! to override)");
+            self.ed
+                .error("E37: No write since last change (add ! to override)");
             return;
         }
         self.ed.load(Vec::new());
@@ -800,7 +934,13 @@ impl Mencatat {
         self.trailing_newline = true;
     }
 
-    fn write(&mut self, path: Option<PathBuf>, then: Then, window: &mut Window, cx: &mut Context<Self>) {
+    fn write(
+        &mut self,
+        path: Option<PathBuf>,
+        then: Then,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         if self.loading {
             self.ed.error("still loading; wait a moment before saving");
             return;
@@ -809,12 +949,21 @@ impl Mencatat {
             self.prompt_save_path(then, window, cx);
             return;
         };
-        let bytes = document::encode(&self.ed.buf.lines, self.encoding, self.line_ending, self.trailing_newline);
+        let bytes = document::encode(
+            &self.ed.buf.lines,
+            self.encoding,
+            self.line_ending,
+            self.trailing_newline,
+        );
         match document::save(&path, &bytes) {
             Ok(()) => {
                 self.ed.mark_saved();
                 let name = path.display().to_string();
-                self.ed.info(format!("\"{name}\" {}L, {}B written", self.ed.buf.len(), bytes.len()));
+                self.ed.info(format!(
+                    "\"{name}\" {}L, {}B written",
+                    self.ed.buf.len(),
+                    bytes.len()
+                ));
                 self.config.push_recent(&name);
                 self.config.save();
                 self.file = Some(path);
@@ -824,13 +973,23 @@ impl Mencatat {
                     Then::CloseAll => self.close_all(window, cx),
                 }
             }
-            Err(e) => self.ed.error(format!("E212: Can't open file for writing: {e}")),
+            Err(e) => self
+                .ed
+                .error(format!("E212: Can't open file for writing: {e}")),
         }
     }
 
     fn prompt_save_path(&mut self, then: Then, window: &mut Window, cx: &mut Context<Self>) {
-        let dir = self.base_dir().or_else(|| std::env::var_os("USERPROFILE").map(|h| PathBuf::from(h).join("Documents"))).unwrap_or_default();
-        let name = self.file.as_ref().and_then(|p| p.file_name()).map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| "Untitled.txt".into());
+        let dir = self
+            .base_dir()
+            .or_else(|| std::env::var_os("USERPROFILE").map(|h| PathBuf::from(h).join("Documents")))
+            .unwrap_or_default();
+        let name = self
+            .file
+            .as_ref()
+            .and_then(|p| p.file_name())
+            .map(|n| n.to_string_lossy().into_owned())
+            .unwrap_or_else(|| "Untitled.txt".into());
         let rx = cx.prompt_for_new_path(&dir, Some(&name));
         cx.spawn_in(window, async move |this, cx| {
             if let Ok(Ok(Some(path))) = rx.await {
@@ -846,7 +1005,12 @@ impl Mencatat {
 
     /// Ctrl-O: pick files and open each in its own tab (Notepad behaviour).
     fn prompt_open(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let rx = cx.prompt_for_paths(PathPromptOptions { files: true, directories: false, multiple: true, prompt: None });
+        let rx = cx.prompt_for_paths(PathPromptOptions {
+            files: true,
+            directories: false,
+            multiple: true,
+            prompt: None,
+        });
         cx.spawn_in(window, async move |this, cx| {
             if let Ok(Ok(Some(paths))) = rx.await {
                 this.update_in(cx, |this, _, cx| {
@@ -890,7 +1054,11 @@ impl Mencatat {
         self.font_names
             .iter()
             .find(|n| n.to_lowercase() == q)
-            .or_else(|| self.font_names.iter().find(|n| n.to_lowercase().contains(&q)))
+            .or_else(|| {
+                self.font_names
+                    .iter()
+                    .find(|n| n.to_lowercase().contains(&q))
+            })
             .cloned()
     }
 
@@ -903,7 +1071,11 @@ impl Mencatat {
     }
 
     fn zoom(&mut self, delta: i32) {
-        self.config.zoom = if delta == 0 { 100 } else { (self.config.zoom as i32 + delta).clamp(10, 500) as u32 };
+        self.config.zoom = if delta == 0 {
+            100
+        } else {
+            (self.config.zoom as i32 + delta).clamp(10, 500) as u32
+        };
         self.config.save();
         self.ed.info(format!("Zoom {}%", self.config.zoom));
     }
@@ -912,7 +1084,11 @@ impl Mencatat {
         self.config.wrap = !self.config.wrap;
         self.h_scroll = 0;
         self.config.save();
-        self.ed.info(if self.config.wrap { "word wrap on" } else { "word wrap off" });
+        self.ed.info(if self.config.wrap {
+            "word wrap on"
+        } else {
+            "word wrap off"
+        });
     }
 
     fn apply_set(&mut self, args: &str) {
@@ -936,7 +1112,10 @@ impl Mencatat {
                 "eol" | "fixeol" => self.trailing_newline = true,
                 "noeol" | "nofixeol" => self.trailing_newline = false,
                 _ => {
-                    if let Some(v) = opt.strip_prefix("ff=").or_else(|| opt.strip_prefix("fileformat=")) {
+                    if let Some(v) = opt
+                        .strip_prefix("ff=")
+                        .or_else(|| opt.strip_prefix("fileformat="))
+                    {
                         match v {
                             "unix" => self.line_ending = LineEnding::Lf,
                             "dos" => self.line_ending = LineEnding::Crlf,
@@ -968,7 +1147,8 @@ impl Mencatat {
         if on && !self.speller.available() {
             self.ed.error("no Windows spell checker for your language (Settings > Time & language > Language)");
         } else if on {
-            self.ed.info(format!("spell check on ({})", self.speller.lang));
+            self.ed
+                .info(format!("spell check on ({})", self.speller.lang));
         } else {
             self.ed.info("spell check off");
         }
@@ -998,12 +1178,19 @@ impl Mencatat {
         for _ in 0..n {
             let mut found = None;
             for step in 0..=rows.min(LIMIT) {
-                let row = if fwd { (cur.row + step) % rows } else { (cur.row + rows * 2 - step % rows) % rows };
+                let row = if fwd {
+                    (cur.row + step) % rows
+                } else {
+                    (cur.row + rows * 2 - step % rows) % rows
+                };
                 let errs = self.speller.errors(self.ed.buf.line(row));
                 let hit = if fwd {
                     errs.iter().map(|e| e.0).find(|&c| step > 0 || c > cur.col)
                 } else {
-                    errs.iter().rev().map(|e| e.0).find(|&c| step > 0 || c < cur.col)
+                    errs.iter()
+                        .rev()
+                        .map(|e| e.0)
+                        .find(|&c| step > 0 || c < cur.col)
                 };
                 if let Some(c) = hit {
                     found = Some(Pos::new(row, c));
@@ -1013,7 +1200,11 @@ impl Mencatat {
             match found {
                 Some(p) => cur = p,
                 None => {
-                    self.ed.info(if rows > LIMIT { "no misspelled words nearby" } else { "no misspelled words" });
+                    self.ed.info(if rows > LIMIT {
+                        "no misspelled words nearby"
+                    } else {
+                        "no misspelled words"
+                    });
                     return;
                 }
             }
@@ -1030,7 +1221,12 @@ impl Mencatat {
         let p = self.ed.cursor;
         let line = self.ed.buf.line(p.row).to_string();
         let chars: Vec<char> = line.chars().collect();
-        let (a, b) = match self.speller.errors(&line).iter().find(|e| p.col >= e.0 && p.col < e.1) {
+        let (a, b) = match self
+            .speller
+            .errors(&line)
+            .iter()
+            .find(|e| p.col >= e.0 && p.col < e.1)
+        {
             Some(&e) => e,
             None => {
                 // not flagged: still offer suggestions for the word under the cursor
@@ -1039,8 +1235,15 @@ impl Mencatat {
                     self.ed.info("no word under the cursor");
                     return;
                 }
-                let a = (0..p.col).rev().take_while(|&i| is_word(chars[i])).last().unwrap_or(p.col);
-                let b = (p.col..chars.len()).take_while(|&i| is_word(chars[i])).last().map_or(p.col, |i| i + 1);
+                let a = (0..p.col)
+                    .rev()
+                    .take_while(|&i| is_word(chars[i]))
+                    .last()
+                    .unwrap_or(p.col);
+                let b = (p.col..chars.len())
+                    .take_while(|&i| is_word(chars[i]))
+                    .last()
+                    .map_or(p.col, |i| i + 1);
                 (a, b)
             }
         };
@@ -1064,16 +1267,24 @@ impl Mencatat {
         }
         let mut st = self.find.clone();
         // a selection on one line becomes the query, like Notepad
-        if let Some(Range::Chars(a, b)) = self.ed.visual_range() {
-            if a.row == b.row && b.col > a.col {
-                st.query = self.ed.buf.slice(a, b);
-            }
+        if let Some(Range::Chars(a, b)) = self.ed.visual_range()
+            && a.row == b.row
+            && b.col > a.col
+        {
+            st.query = self.ed.buf.slice(a, b);
         }
         if self.ed.mode.is_visual() || matches!(self.ed.mode, Mode::Command | Mode::Search) {
             self.ed.mode = Mode::Normal;
         }
         let origin = self.ed.cursor;
-        self.overlay = Some(Overlay::Find(FindPanel { st, replace_mode: replace, in_replace: replace, origin, error: false, count: None }));
+        self.overlay = Some(Overlay::Find(FindPanel {
+            st,
+            replace_mode: replace,
+            in_replace: replace,
+            origin,
+            error: false,
+            count: None,
+        }));
         self.find_refresh();
     }
 
@@ -1085,7 +1296,9 @@ impl Mencatat {
 
     /// Re-runs the incremental search after the query or options change.
     fn find_refresh(&mut self) {
-        let Some(Overlay::Find(p)) = &mut self.overlay else { return };
+        let Some(Overlay::Find(p)) = &mut self.overlay else {
+            return;
+        };
         p.count = None;
         let Some(pat) = p.st.pattern() else {
             p.error = false;
@@ -1106,12 +1319,16 @@ impl Mencatat {
     /// Counts matches (and which one the cursor is on) for the panel; skipped
     /// for very large buffers, where it would cost a full scan per keystroke.
     fn find_count(&mut self) {
-        let Some(Overlay::Find(p)) = &mut self.overlay else { return };
+        let Some(Overlay::Find(p)) = &mut self.overlay else {
+            return;
+        };
         p.count = None;
         if self.ed.char_count() > 4_000_000 {
             return;
         }
-        let Some(re) = p.st.pattern().and_then(|s| Regex::new(&s).ok()) else { return };
+        let Some(re) = p.st.pattern().and_then(|s| Regex::new(&s).ok()) else {
+            return;
+        };
         let cur = self.ed.cursor;
         let (mut total, mut index) = (0, 0);
         for (row, line) in self.ed.buf.lines.iter().enumerate() {
@@ -1128,7 +1345,10 @@ impl Mencatat {
     fn find_step(&mut self, fwd: bool) {
         let pat = match &self.overlay {
             Some(Overlay::Find(p)) => p.st.pattern(),
-            _ => self.find.pattern().or_else(|| self.ed.last_search.as_ref().map(|s| s.0.clone())),
+            _ => self
+                .find
+                .pattern()
+                .or_else(|| self.ed.last_search.as_ref().map(|s| s.0.clone())),
         };
         let Some(pat) = pat else {
             self.open_find(false);
@@ -1152,8 +1372,12 @@ impl Mencatat {
 
     /// Replaces the match at the cursor (if any) and moves to the next one.
     fn replace_one(&mut self) {
-        let Some(Overlay::Find(p)) = &self.overlay else { return };
-        let (Some(pat), rep) = (p.st.pattern(), p.st.replacement()) else { return };
+        let Some(Overlay::Find(p)) = &self.overlay else {
+            return;
+        };
+        let (Some(pat), rep) = (p.st.pattern(), p.st.replacement()) else {
+            return;
+        };
         let Ok(re) = Regex::new(&pat) else { return };
         self.ed.replace_at_cursor(&re, &rep);
         if !self.ed.find_from(pat, self.ed.cursor, true, true) {
@@ -1166,11 +1390,18 @@ impl Mencatat {
     }
 
     fn replace_all(&mut self) {
-        let Some(Overlay::Find(p)) = &self.overlay else { return };
-        let (Some(pat), rep) = (p.st.pattern(), p.st.replacement()) else { return };
+        let Some(Overlay::Find(p)) = &self.overlay else {
+            return;
+        };
+        let (Some(pat), rep) = (p.st.pattern(), p.st.replacement()) else {
+            return;
+        };
         let Ok(re) = Regex::new(&pat) else { return };
         let n = self.ed.replace_all(&re, &rep);
-        self.ed.info(format!("replaced {n} occurrence{}", if n == 1 { "" } else { "s" }));
+        self.ed.info(format!(
+            "replaced {n} occurrence{}",
+            if n == 1 { "" } else { "s" }
+        ));
         self.find_count();
     }
 
@@ -1178,7 +1409,9 @@ impl Mencatat {
     /// the global shortcuts (Ctrl-S, Ctrl-Tab, F3, …).
     fn find_key(&mut self, ks: &Keystroke, cx: &mut Context<Self>) -> bool {
         let m = ks.modifiers;
-        let Some(Overlay::Find(p)) = &mut self.overlay else { return false };
+        let Some(Overlay::Find(p)) = &mut self.overlay else {
+            return false;
+        };
         let key = ks.key.as_str();
         let mut refresh = false;
         if m.alt && !m.control {
@@ -1204,13 +1437,26 @@ impl Mencatat {
                 }
                 "f" => p.in_replace = false,
                 "u" => {
-                    if p.in_replace { p.st.replace.clear() } else { p.st.query.clear(); refresh = true }
+                    if p.in_replace {
+                        p.st.replace.clear()
+                    } else {
+                        p.st.query.clear();
+                        refresh = true
+                    }
                 }
                 "v" => {
-                    let text = cx.read_from_clipboard().and_then(|i| i.text()).unwrap_or_default();
+                    let text = cx
+                        .read_from_clipboard()
+                        .and_then(|i| i.text())
+                        .unwrap_or_default();
                     let text = text.lines().next().unwrap_or("").to_string();
                     if let Some(Overlay::Find(p)) = &mut self.overlay {
-                        if p.in_replace { p.st.replace.push_str(&text) } else { p.st.query.push_str(&text); refresh = true }
+                        if p.in_replace {
+                            p.st.replace.push_str(&text)
+                        } else {
+                            p.st.query.push_str(&text);
+                            refresh = true
+                        }
                     }
                 }
                 _ => return false,
@@ -1224,7 +1470,11 @@ impl Mencatat {
             "escape" => self.close_find(),
             "enter" if m.shift => self.find_step(false),
             "enter" => {
-                if p.in_replace { self.replace_one() } else { self.find_step(true) }
+                if p.in_replace {
+                    self.replace_one()
+                } else {
+                    self.find_step(true)
+                }
             }
             "tab" => {
                 if p.replace_mode {
@@ -1232,14 +1482,27 @@ impl Mencatat {
                 }
             }
             "backspace" => {
-                if p.in_replace { p.st.replace.pop(); } else { p.st.query.pop(); refresh = true }
+                if p.in_replace {
+                    p.st.replace.pop();
+                } else {
+                    p.st.query.pop();
+                    refresh = true
+                }
             }
             "f3" => return false,
             _ => {
-                let typed = ks.key_char.clone().or_else(|| (key == "space").then(|| " ".to_string()));
+                let typed = ks
+                    .key_char
+                    .clone()
+                    .or_else(|| (key == "space").then(|| " ".to_string()));
                 match typed {
                     Some(t) if !t.chars().any(char::is_control) => {
-                        if p.in_replace { p.st.replace.push_str(&t) } else { p.st.query.push_str(&t); refresh = true }
+                        if p.in_replace {
+                            p.st.replace.push_str(&t)
+                        } else {
+                            p.st.query.push_str(&t);
+                            refresh = true
+                        }
                     }
                     _ => return true,
                 }
@@ -1270,10 +1533,14 @@ impl Mencatat {
         };
         // a dedicated thread: the dialog and printer drivers set up COM on it,
         // which must not leak into the shared background executor's threads
-        let thread = std::thread::Builder::new().name("print".into()).spawn(move || print::run(job));
+        let thread = std::thread::Builder::new()
+            .name("print".into())
+            .spawn(move || print::run(job));
         let task = cx.background_executor().spawn(async move {
             match thread {
-                Ok(t) => t.join().unwrap_or_else(|_| Err("the print thread stopped unexpectedly".into())),
+                Ok(t) => t
+                    .join()
+                    .unwrap_or_else(|_| Err("the print thread stopped unexpectedly".into())),
                 Err(e) => Err(e.to_string()),
             }
         });
@@ -1281,9 +1548,10 @@ impl Mencatat {
             let result = task.await;
             this.update(cx, |this, cx| {
                 match result {
-                    Ok(print::Outcome::Printed { pages }) => {
-                        this.ed.info(format!("sent {pages} page{} to the printer", if pages == 1 { "" } else { "s" }))
-                    }
+                    Ok(print::Outcome::Printed { pages }) => this.ed.info(format!(
+                        "sent {pages} page{} to the printer",
+                        if pages == 1 { "" } else { "s" }
+                    )),
                     Ok(print::Outcome::Cancelled) => this.ed.info("print cancelled"),
                     Err(e) => this.ed.error(format!("print failed: {e}")),
                 }
@@ -1298,15 +1566,26 @@ impl Mencatat {
 
     fn open_picker(&mut self, kind: PickerKind) {
         let (items, current) = match kind {
-            PickerKind::Theme => (THEMES.iter().map(|t| t.name.to_string()).collect(), self.theme.name.to_string()),
+            PickerKind::Theme => (
+                THEMES.iter().map(|t| t.name.to_string()).collect(),
+                self.theme.name.to_string(),
+            ),
             PickerKind::Font => {
                 let mono = |n: &String| {
                     let l = n.to_lowercase();
-                    ["mono", "code", "consol", "courier", "cascadia", "lilex", "hack", "iosevka", "terminal", "fixed", "nerd"]
-                        .iter()
-                        .any(|k| l.contains(k))
+                    [
+                        "mono", "code", "consol", "courier", "cascadia", "lilex", "hack",
+                        "iosevka", "terminal", "fixed", "nerd",
+                    ]
+                    .iter()
+                    .any(|k| l.contains(k))
                 };
-                let mut items: Vec<String> = self.font_names.iter().filter(|n| mono(n)).cloned().collect();
+                let mut items: Vec<String> = self
+                    .font_names
+                    .iter()
+                    .filter(|n| mono(n))
+                    .cloned()
+                    .collect();
                 items.extend(self.font_names.iter().filter(|n| !mono(n)).cloned());
                 (items, self.font_family.clone())
             }
@@ -1323,8 +1602,12 @@ impl Mencatat {
     }
 
     fn preview_picker(&mut self) {
-        let Some(Overlay::Picker(p)) = &self.overlay else { return };
-        let Some(cur) = p.current().map(str::to_string) else { return };
+        let Some(Overlay::Picker(p)) = &self.overlay else {
+            return;
+        };
+        let Some(cur) = p.current().map(str::to_string) else {
+            return;
+        };
         match p.kind {
             PickerKind::Theme => {
                 if let Some(t) = theme::find(&cur) {
@@ -1336,49 +1619,67 @@ impl Mencatat {
         }
     }
 
+    fn cancel_picker(&mut self) {
+        let Some(Overlay::Picker(p)) = self.overlay.take() else {
+            return;
+        };
+        match p.kind {
+            PickerKind::Theme => {
+                if let Some(t) = theme::find(&p.original) {
+                    self.set_theme(t, false);
+                }
+            }
+            PickerKind::Font => self.set_font(p.original, false),
+            PickerKind::Recent | PickerKind::Spell => {}
+        }
+    }
+
+    fn confirm_picker(&mut self, cx: &mut Context<Self>) {
+        let Some(Overlay::Picker(p)) = self.overlay.take() else {
+            return;
+        };
+        let Some(cur) = p.current().map(str::to_string) else {
+            return;
+        };
+        match p.kind {
+            PickerKind::Theme => {
+                if let Some(t) = theme::find(&cur) {
+                    self.set_theme(t, true);
+                    self.ed.info(format!("theme: {}", t.name));
+                }
+            }
+            PickerKind::Font => {
+                self.set_font(cur.clone(), true);
+                self.ed.info(format!("font: {cur}"));
+            }
+            PickerKind::Recent => self.open_in_tab(PathBuf::from(cur), cx),
+            PickerKind::Spell => {
+                if let Some((row, a, b)) = self.spell_target.take()
+                    && row < self.ed.buf.len()
+                {
+                    self.ed
+                        .replace_range(Pos::new(row, a), Pos::new(row, b), &cur);
+                }
+            }
+        }
+    }
+
     fn picker_key(&mut self, key: Key, cx: &mut Context<Self>) {
-        let Some(Overlay::Picker(p)) = &mut self.overlay else { return };
         match key {
             Key::Esc | Key::Ctrl('c') | Key::Ctrl('[') => {
-                let (kind, original) = (p.kind, p.original.clone());
-                self.overlay = None;
-                match kind {
-                    PickerKind::Theme => {
-                        if let Some(t) = theme::find(&original) {
-                            self.set_theme(t, false);
-                        }
-                    }
-                    PickerKind::Font => self.set_font(original, false),
-                    PickerKind::Recent | PickerKind::Spell => {}
-                }
+                self.cancel_picker();
                 return;
             }
             Key::Enter => {
-                let (kind, cur) = (p.kind, p.current().map(str::to_string));
-                self.overlay = None;
-                let Some(cur) = cur else { return };
-                match kind {
-                    PickerKind::Theme => {
-                        if let Some(t) = theme::find(&cur) {
-                            self.set_theme(t, true);
-                            self.ed.info(format!("theme: {}", t.name));
-                        }
-                    }
-                    PickerKind::Font => {
-                        self.set_font(cur.clone(), true);
-                        self.ed.info(format!("font: {cur}"));
-                    }
-                    PickerKind::Recent => self.open_in_tab(PathBuf::from(cur), cx),
-                    PickerKind::Spell => {
-                        if let Some((row, a, b)) = self.spell_target.take() {
-                            if row < self.ed.buf.len() {
-                                self.ed.replace_range(Pos::new(row, a), Pos::new(row, b), &cur);
-                            }
-                        }
-                    }
-                }
+                self.confirm_picker(cx);
                 return;
             }
+            _ => {}
+        }
+        let Some(Overlay::Picker(p)) = &mut self.overlay else {
+            return;
+        };
+        match key {
             Key::Down | Key::Ctrl('n') | Key::Ctrl('j') | Key::Tab => {
                 if !p.filtered.is_empty() {
                     p.selected = (p.selected + 1) % p.filtered.len();
@@ -1453,7 +1754,11 @@ impl Mencatat {
         }
         let mut chars = ks.key.chars();
         match (chars.next(), chars.next()) {
-            (Some(ch), None) => Some(Key::Char(if m.shift { ch.to_ascii_uppercase() } else { ch })),
+            (Some(ch), None) => Some(Key::Char(if m.shift {
+                ch.to_ascii_uppercase()
+            } else {
+                ch
+            })),
             _ => None,
         }
     }
@@ -1619,7 +1924,8 @@ impl Mencatat {
     /// `:q` closes the tab (the last tab quits), like vim with tabs.
     fn quit(&mut self, force: bool, cx: &mut Context<Self>) {
         if self.ed.is_dirty() && !force {
-            self.ed.error("E37: No write since last change (add ! to override)");
+            self.ed
+                .error("E37: No write since last change (add ! to override)");
         } else {
             self.close_tab_now(cx);
         }
@@ -1629,12 +1935,21 @@ impl Mencatat {
         let base = self.base_dir();
         match cmd {
             ExCmd::Done => {}
-            ExCmd::Write { path, quit, force: _ } => {
+            ExCmd::Write {
+                path,
+                quit,
+                force: _,
+            } => {
                 let path = path.map(|p| expand_path(&p, base.as_deref()));
                 if quit && path.is_none() && !self.ed.is_dirty() && self.file.is_some() {
                     self.quit(false, cx);
                 } else {
-                    self.write(path, if quit { Then::CloseTab } else { Then::Stay }, window, cx);
+                    self.write(
+                        path,
+                        if quit { Then::CloseTab } else { Then::Stay },
+                        window,
+                        cx,
+                    );
                 }
             }
             ExCmd::Quit { force } => self.quit(force, cx),
@@ -1650,7 +1965,8 @@ impl Mencatat {
                     if let Some(i) = self.tab_states().iter().position(|t| t.1) {
                         self.switch_tab(i);
                     }
-                    self.ed.error("E37: No write since last change (add ! to override)");
+                    self.ed
+                        .error("E37: No write since last change (add ! to override)");
                 }
             }
             ExCmd::TabNew(path) => match path {
@@ -1669,14 +1985,22 @@ impl Mencatat {
                 None => self.cycle_tab(delta),
             },
             ExCmd::Print => self.print(window, cx),
-            ExCmd::Edit { path: Some(p), force } => self.open_path(expand_path(&p, base.as_deref()), force, cx),
+            ExCmd::Edit {
+                path: Some(p),
+                force,
+            } => self.open_path(expand_path(&p, base.as_deref()), force, cx),
             ExCmd::Edit { path: None, force } => match self.file.clone() {
                 Some(f) if force => self.open_path(f, true, cx),
                 Some(_) => self.ed.info("use :e! to reload from disk, or :e <file>"),
                 None => self.prompt_open(window, cx),
             },
             ExCmd::New { force } => self.new_buffer(force),
-            ExCmd::SaveAs(p) => self.write(Some(expand_path(&p, base.as_deref())), Then::Stay, window, cx),
+            ExCmd::SaveAs(p) => self.write(
+                Some(expand_path(&p, base.as_deref())),
+                Then::Stay,
+                window,
+                cx,
+            ),
             ExCmd::Set(args) => self.apply_set(&args),
             ExCmd::Theme(None) => self.open_picker(PickerKind::Theme),
             ExCmd::Theme(Some(name)) => match theme::find(&name) {
@@ -1717,10 +2041,14 @@ impl Mencatat {
             return;
         }
         let idx = (y / self.line_h) as usize;
-        let Some(row) = self.rows.get(idx).cloned() else { return };
+        let Some(row) = self.rows.get(idx).cloned() else {
+            return;
+        };
         let line = self.ed.buf.line(row.line).to_string();
         let base_cells = cells_upto(&line, row.start);
-        let target = (x / self.char_w) as usize + self.h_scroll + if self.config.wrap { base_cells } else { 0 };
+        let target = (x / self.char_w) as usize
+            + self.h_scroll
+            + if self.config.wrap { base_cells } else { 0 };
         let mut cells = 0;
         let mut col = row.end;
         for (i, ch) in line.chars().enumerate() {
@@ -1738,7 +2066,11 @@ impl Mencatat {
         if matches!(self.ed.mode, Mode::Command | Mode::Search) {
             self.ed.mode = Mode::Normal;
         }
-        let max = if self.ed.mode == Mode::Insert { line.chars().count() } else { line.chars().count().saturating_sub(1) };
+        let max = if self.ed.mode == Mode::Insert {
+            line.chars().count()
+        } else {
+            line.chars().count().saturating_sub(1)
+        };
         self.ed.cursor = Pos::new(row.line, col.min(max));
         cx.notify();
     }
@@ -1773,7 +2105,6 @@ impl Mencatat {
             Mode::Command | Mode::Search => self.theme.command,
         }
     }
-
 
     #[allow(clippy::too_many_arguments)]
     fn render_row(
@@ -1851,7 +2182,10 @@ impl Mencatat {
             if show_block {
                 push(&mut text, " ", Hl::Cursor);
             }
-        } else if last_chunk && selected(chars.len()) && (chars.is_empty() || matches!(sel, Some(Range::Lines(..)))) {
+        } else if last_chunk
+            && selected(chars.len())
+            && (chars.is_empty() || matches!(sel, Some(Range::Lines(..))))
+        {
             push(&mut text, " ", Hl::Sel);
         }
 
@@ -1860,11 +2194,26 @@ impl Mencatat {
             .filter(|s| s.2 != Hl::None)
             .map(|(s, e, hl)| {
                 let style = match hl {
-                    Hl::Cursor => HighlightStyle { color: Some(c(t.cursor_text)), background_color: Some(c(t.cursor)), ..Default::default() },
-                    Hl::Sel => HighlightStyle { background_color: Some(t.sel()), ..Default::default() },
-                    Hl::Search => HighlightStyle { color: Some(c(t.search_fg)), background_color: Some(c(t.search_bg)), ..Default::default() },
+                    Hl::Cursor => HighlightStyle {
+                        color: Some(c(t.cursor_text)),
+                        background_color: Some(c(t.cursor)),
+                        ..Default::default()
+                    },
+                    Hl::Sel => HighlightStyle {
+                        background_color: Some(t.sel()),
+                        ..Default::default()
+                    },
+                    Hl::Search => HighlightStyle {
+                        color: Some(c(t.search_fg)),
+                        background_color: Some(c(t.search_bg)),
+                        ..Default::default()
+                    },
                     Hl::Spell => HighlightStyle {
-                        underline: Some(UnderlineStyle { thickness: px(1.0), color: Some(c(t.error)), wavy: true }),
+                        underline: Some(UnderlineStyle {
+                            thickness: px(1.0),
+                            color: Some(c(t.error)),
+                            wavy: true,
+                        }),
                         ..Default::default()
                     },
                     Hl::None => HighlightStyle::default(),
@@ -1874,22 +2223,27 @@ impl Mencatat {
             .collect();
 
         let shift_px = cols_shift.saturating_sub(base_cells) as f32 * self.char_w;
-        let bar = (ed.mode == Mode::Insert).then_some(cursor_cell).flatten().map(|cell| {
-            div()
-                .absolute()
-                .top_0()
-                .h_full()
-                .w(px(2.0))
-                .left(px((cell - base_cells) as f32 * self.char_w - shift_px))
-                .bg(c(t.cursor))
-        });
+        let bar = (ed.mode == Mode::Insert)
+            .then_some(cursor_cell)
+            .flatten()
+            .map(|cell| {
+                div()
+                    .absolute()
+                    .top_0()
+                    .h_full()
+                    .w(px(2.0))
+                    .left(px((cell - base_cells) as f32 * self.char_w - shift_px))
+                    .bg(c(t.cursor))
+            });
 
         div()
             .flex()
             .flex_row()
             .w_full()
             .h(px(self.line_h))
-            .when(is_cursor_line && ed.mode != Mode::VisualLine, |d| d.bg(c(t.cursor_line)))
+            .when(is_cursor_line && ed.mode != Mode::VisualLine, |d| {
+                d.bg(c(t.cursor_line))
+            })
             .child(
                 div()
                     .flex_none()
@@ -1897,7 +2251,11 @@ impl Mencatat {
                     .pr(px(self.char_w))
                     .flex()
                     .justify_end()
-                    .text_color(c(if gutter_active { t.gutter_active } else { t.gutter }))
+                    .text_color(c(if gutter_active {
+                        t.gutter_active
+                    } else {
+                        t.gutter
+                    }))
                     .child(gutter),
             )
             .child(
@@ -1913,7 +2271,10 @@ impl Mencatat {
                             .left(px(-shift_px))
                             .h_full()
                             .whitespace_nowrap()
-                            .child(StyledText::new(SharedString::from(text)).with_highlights(highlights)),
+                            .child(
+                                StyledText::new(SharedString::from(text))
+                                    .with_highlights(highlights),
+                            ),
                     )
                     .children(bar),
             )
@@ -1928,11 +2289,20 @@ impl Mencatat {
     }
 
     /// Icon + short value, used for status bar items and titles.
-    fn chip(&self, g: &'static str, fallback: &'static str, text: impl Into<SharedString>) -> gpui::Div {
+    fn chip(
+        &self,
+        g: &'static str,
+        fallback: &'static str,
+        text: impl Into<SharedString>,
+    ) -> gpui::Div {
         let text: SharedString = text.into();
         let glyph = self.glyph(g, fallback);
         // the icon/text gap only when there are both, so icon-only chips stay symmetric
-        let gap = if glyph.is_some() && !text.is_empty() { self.char_w * 0.6 } else { 0.0 };
+        let gap = if glyph.is_some() && !text.is_empty() {
+            self.char_w * 0.6
+        } else {
+            0.0
+        };
         div()
             .flex()
             .flex_row()
@@ -1949,57 +2319,128 @@ impl Mencatat {
             return None;
         }
         let t = self.theme;
-        let tabs = self.tab_states().into_iter().enumerate().map(|(i, (file, dirty, loading))| {
-            let name = file.and_then(|p| p.file_name()).map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| "Untitled".into());
-            let active = i == self.active;
-            let mark = if loading {
-                self.glyph(icons::LOADING, "…")
-            } else if dirty {
-                self.glyph(icons::DIRTY, "●").map(|g| g.text_color(c(t.visual)))
-            } else {
-                None
-            };
-            let close = div()
-                .px(px(3.0))
-                .rounded(px(3.0))
-                .text_color(c(t.muted))
-                .hover(|s| s.bg(c(t.status_mid)))
-                .children(self.glyph(icons::CLOSE, "×"))
-                .on_mouse_down(
-                    MouseButton::Left,
-                    cx.listener(move |this, _: &MouseDownEvent, window, cx| {
-                        cx.stop_propagation();
-                        this.switch_tab(i);
-                        this.request_close_tab(window, cx);
-                        cx.notify();
-                    }),
-                );
+        let tabs = self
+            .tab_states()
+            .into_iter()
+            .enumerate()
+            .map(|(i, (file, dirty, loading))| {
+                let name = file
+                    .and_then(|p| p.file_name())
+                    .map(|n| n.to_string_lossy().into_owned())
+                    .unwrap_or_else(|| "Untitled".into());
+                let active = i == self.active;
+                let mark = if loading {
+                    self.glyph(icons::LOADING, "…")
+                } else if dirty {
+                    self.glyph(icons::DIRTY, "●")
+                        .map(|g| g.text_color(c(t.visual)))
+                } else {
+                    None
+                };
+                let close = div()
+                    .flex_none()
+                    .px(px(3.0))
+                    .rounded(px(3.0))
+                    .cursor_pointer()
+                    .text_color(c(t.muted))
+                    .hover(|s| s.bg(c(t.status_mid)).text_color(c(t.fg)))
+                    .children(self.glyph(icons::CLOSE, "×"))
+                    .on_mouse_down(
+                        MouseButton::Left,
+                        cx.listener(move |this, _: &MouseDownEvent, window, cx| {
+                            cx.stop_propagation();
+                            this.switch_tab(i);
+                            this.request_close_tab(window, cx);
+                            cx.notify();
+                        }),
+                    );
+                div()
+                    .flex()
+                    .flex_row()
+                    .flex_none()
+                    .items_center()
+                    .gap(px(self.char_w * 0.6))
+                    .h_full()
+                    .px(px(self.char_w))
+                    .max_w(px(self.char_w * 28.0))
+                    .cursor_pointer()
+                    .whitespace_nowrap()
+                    .overflow_hidden()
+                    .border_r_1()
+                    .border_color(c(t.border))
+                    .when(active, |d| {
+                        d.bg(c(t.bg))
+                            .text_color(c(t.fg))
+                            .border_t_2()
+                            .border_color(c(self.mode_color()))
+                    })
+                    .when(!active, |d| {
+                        d.text_color(c(t.muted)).hover(|s| s.bg(c(t.status_mid)))
+                    })
+                    .children(self.glyph(icons::FILE, ""))
+                    .child(div().flex_1().min_w(px(0.0)).truncate().child(name))
+                    .children(mark)
+                    .child(close)
+                    .on_mouse_down(
+                        MouseButton::Left,
+                        cx.listener(move |this, _: &MouseDownEvent, _, cx| {
+                            cx.stop_propagation();
+                            this.switch_tab(i);
+                            cx.notify();
+                        }),
+                    )
+                    .on_mouse_down(
+                        MouseButton::Middle,
+                        cx.listener(move |this, _: &MouseDownEvent, window, cx| {
+                            cx.stop_propagation();
+                            this.switch_tab(i);
+                            this.request_close_tab(window, cx);
+                            cx.notify();
+                        }),
+                    )
+            });
+        let add_tab = div()
+            .flex_none()
+            .h_full()
+            .px(px(self.char_w))
+            .flex()
+            .items_center()
+            .cursor_pointer()
+            .text_color(c(t.muted))
+            .hover(|s| s.bg(c(t.status_mid)).text_color(c(t.fg)))
+            .child("+")
+            .on_mouse_down(
+                MouseButton::Left,
+                cx.listener(|this, _: &MouseDownEvent, _, cx| {
+                    cx.stop_propagation();
+                    this.new_tab();
+                    cx.notify();
+                }),
+            );
+        Some(
             div()
                 .flex()
                 .flex_row()
-                .items_center()
-                .gap(px(self.char_w * 0.6))
-                .h_full()
-                .px(px(self.char_w))
-                .max_w(px(self.char_w * 28.0))
-                .whitespace_nowrap()
-                .overflow_hidden()
-                .when(active, |d| d.bg(c(t.bg)).text_color(c(t.fg)).border_t_2().border_color(c(self.mode_color())))
-                .when(!active, |d| d.text_color(c(t.muted)).hover(|s| s.bg(c(t.status_mid))))
-                .children(self.glyph(icons::FILE, ""))
-                .child(name)
-                .children(mark)
-                .child(close)
-                .on_mouse_down(
-                    MouseButton::Left,
-                    cx.listener(move |this, _: &MouseDownEvent, _, cx| {
-                        cx.stop_propagation();
-                        this.switch_tab(i);
-                        cx.notify();
-                    }),
+                .flex_none()
+                .h(px(self.tab_bar_h))
+                .bg(c(t.status_bg))
+                .border_b_1()
+                .border_color(c(t.border))
+                .child(
+                    div()
+                        .id("tab-strip")
+                        .flex_shrink_1()
+                        .min_w(px(0.0))
+                        .h_full()
+                        .flex()
+                        .flex_row()
+                        .items_center()
+                        .overflow_x_scroll()
+                        .children(tabs),
                 )
-        });
-        Some(div().flex().flex_row().flex_none().h(px(self.tab_bar_h)).bg(c(t.status_bg)).children(tabs))
+                .child(add_tab)
+                .child(div().flex_1()),
+        )
     }
 
     fn render_status(&mut self) -> gpui::Div {
@@ -2016,7 +2457,10 @@ impl Mencatat {
         // selection count (Notepad shows "x of y characters")
         let selection = self.ed.visual_range().map(|r| match r {
             Range::Chars(a, b) => self.ed.buf.slice(a, b).chars().count(),
-            Range::Lines(a, b) => self.ed.buf.lines[a..=b].iter().map(|l| l.chars().count() + 1).sum(),
+            Range::Lines(a, b) => self.ed.buf.lines[a..=b]
+                .iter()
+                .map(|l| l.chars().count() + 1)
+                .sum(),
         });
         let count = match selection {
             Some(n) => format!("{n}/{total}"),
@@ -2055,19 +2499,57 @@ impl Mencatat {
                 self.chip(icons::FILE, "", self.display_name())
                     .h_full()
                     .bg(c(t.status_mid))
-                    .when(dirty, |d| d.child(div().text_color(c(t.visual)).children(self.glyph(icons::DIRTY, "●")))),
+                    .when(dirty, |d| {
+                        d.child(
+                            div()
+                                .text_color(c(t.visual))
+                                .children(self.glyph(icons::DIRTY, "●")),
+                        )
+                    }),
             )
             .child(div().flex_1())
-            .children(self.file.as_deref().and_then(crate::wsl::distro_of).map(|d| self.chip(icons::DISTRO, "WSL:", d).text_color(c(t.muted))))
-            .when(!pending.is_empty(), |d| d.child(self.chip(icons::KEYBOARD, "", pending).text_color(c(t.muted))))
-            .when(self.loading, |d| d.child(self.chip(icons::LOADING, "", "loading").text_color(c(t.muted))))
-            .when(self.config.wrap, |d| d.child(self.chip(icons::WRAP, "wrap", "").text_color(c(t.muted))))
-            .when(self.config.spell, |d| d.child(self.chip(icons::SPELL, "abc", self.speller.lang.clone()).text_color(c(t.muted))))
+            .children(
+                self.file
+                    .as_deref()
+                    .and_then(crate::wsl::distro_of)
+                    .map(|d| self.chip(icons::DISTRO, "WSL:", d).text_color(c(t.muted))),
+            )
+            .when(!pending.is_empty(), |d| {
+                d.child(
+                    self.chip(icons::KEYBOARD, "", pending)
+                        .text_color(c(t.muted)),
+                )
+            })
+            .when(self.loading, |d| {
+                d.child(
+                    self.chip(icons::LOADING, "", "loading")
+                        .text_color(c(t.muted)),
+                )
+            })
+            .when(self.config.wrap, |d| {
+                d.child(self.chip(icons::WRAP, "wrap", "").text_color(c(t.muted)))
+            })
+            .when(self.config.spell, |d| {
+                d.child(
+                    self.chip(icons::SPELL, "abc", self.speller.lang.clone())
+                        .text_color(c(t.muted)),
+                )
+            })
             .when(self.ed.hlsearch && self.ed.last_search.is_some(), |d| {
                 d.child(self.chip(icons::SEARCH, "/", "").text_color(c(t.muted)))
             })
-            .child(self.chip(if selection.is_some() { icons::SELECTION } else { icons::COUNT }, "", count))
-            .when(self.config.zoom != 100, |d| d.child(self.chip(icons::ZOOM, "", format!("{}%", self.config.zoom))))
+            .child(self.chip(
+                if selection.is_some() {
+                    icons::SELECTION
+                } else {
+                    icons::COUNT
+                },
+                "",
+                count,
+            ))
+            .when(self.config.zoom != 100, |d| {
+                d.child(self.chip(icons::ZOOM, "", format!("{}%", self.config.zoom)))
+            })
             .child(self.chip(eol_icon, "", eol))
             .child(self.chip(icons::ENCODING, "", enc))
             .child(
@@ -2080,12 +2562,26 @@ impl Mencatat {
 
     fn render_cmdline(&self) -> gpui::Div {
         let t = self.theme;
-        let row = div().flex().flex_row().items_center().h(px(self.line_h)).flex_none().px(px(self.char_w)).whitespace_nowrap().overflow_hidden();
+        let row = div()
+            .flex()
+            .flex_row()
+            .items_center()
+            .h(px(self.line_h))
+            .flex_none()
+            .px(px(self.char_w))
+            .whitespace_nowrap()
+            .overflow_hidden();
         match self.ed.mode {
             Mode::Command | Mode::Search => {
                 let text = format!("{}{} ", self.ed.cmd_prefix, self.ed.cmdline);
                 let n = text.len();
-                let hl = vec![(n - 1..n, HighlightStyle { background_color: Some(c(t.cursor)), ..Default::default() })];
+                let hl = vec![(
+                    n - 1..n,
+                    HighlightStyle {
+                        background_color: Some(c(t.cursor)),
+                        ..Default::default()
+                    },
+                )];
                 row.child(StyledText::new(SharedString::from(text)).with_highlights(hl))
             }
             _ => match &self.ed.message {
@@ -2099,7 +2595,7 @@ impl Mencatat {
         }
     }
 
-    fn render_overlay(&self, width: f32) -> Option<gpui::Div> {
+    fn render_overlay(&self, width: f32, height: f32, cx: &mut Context<Self>) -> Option<gpui::Div> {
         let t = self.theme;
         let panel = |icon: &'static str, title: String, hint: String| {
             div()
@@ -2113,44 +2609,149 @@ impl Mencatat {
                 .rounded(px(6.0))
                 .shadow_lg()
                 .p(px(8.0))
+                .on_mouse_down(
+                    MouseButton::Left,
+                    cx.listener(|_, _: &MouseDownEvent, _, cx| cx.stop_propagation()),
+                )
                 .child(
                     div()
                         .flex()
                         .flex_row()
                         .items_center()
                         .pb(px(4.0))
-                        .child(self.chip(icon, "", title).pl_0().text_color(c(t.gutter_active)).font_weight(FontWeight::BOLD))
+                        .child(
+                            self.chip(icon, "", title)
+                                .pl_0()
+                                .text_color(c(t.gutter_active))
+                                .font_weight(FontWeight::BOLD),
+                        )
                         .child(div().flex_1())
                         .child(div().text_color(c(t.muted)).child(hint)),
                 )
         };
-        let shell = div().absolute().top_0().left_0().size_full().flex().flex_col().items_center().pt(px(self.line_h * 2.0));
+        let shell = div()
+            .absolute()
+            .top_0()
+            .left_0()
+            .size_full()
+            .flex()
+            .flex_col()
+            .items_center()
+            .pt(px(self.line_h * 2.0))
+            .on_mouse_down(
+                MouseButton::Left,
+                cx.listener(|this, _: &MouseDownEvent, _, cx| {
+                    cx.stop_propagation();
+                    match this.overlay {
+                        Some(Overlay::Picker(_)) => this.cancel_picker(),
+                        Some(Overlay::Help) => this.overlay = None,
+                        _ => {}
+                    }
+                    cx.notify();
+                }),
+            );
         match self.overlay.as_ref()? {
             Overlay::Find(p) => {
                 // an input line: text with a block cursor when it has focus
-                let field = |icon: &'static str, text: &str, active: bool, error: bool| {
+                let field = |icon: &'static str,
+                             text: &str,
+                             active: bool,
+                             error: bool,
+                             is_replace: bool| {
                     let shown = format!("{text} ");
                     let n = shown.len();
-                    let hl = if active { vec![(n - 1..n, HighlightStyle { background_color: Some(c(t.cursor)), ..Default::default() })] } else { vec![] };
+                    let hl = if active {
+                        vec![(
+                            n - 1..n,
+                            HighlightStyle {
+                                background_color: Some(c(t.cursor)),
+                                ..Default::default()
+                            },
+                        )]
+                    } else {
+                        vec![]
+                    };
                     div()
                         .flex()
                         .flex_row()
                         .items_center()
                         .flex_1()
+                        .min_w(px(0.0))
                         .px(px(6.0))
                         .rounded(px(3.0))
                         .bg(c(t.bg))
                         .border_1()
-                        .border_color(c(if error { t.error } else if active { t.gutter_active } else { t.border }))
+                        .border_color(c(if error {
+                            t.error
+                        } else if active {
+                            t.gutter_active
+                        } else {
+                            t.border
+                        }))
+                        .cursor_text()
+                        .on_mouse_down(
+                            MouseButton::Left,
+                            cx.listener(move |this, _: &MouseDownEvent, _, cx| {
+                                cx.stop_propagation();
+                                if let Some(Overlay::Find(p)) = &mut this.overlay {
+                                    p.in_replace = is_replace;
+                                }
+                                cx.notify();
+                            }),
+                        )
                         .children(self.glyph(icon, ""))
-                        .child(div().pl(px(self.char_w * 0.6)).whitespace_nowrap().overflow_hidden().child(StyledText::new(SharedString::from(shown)).with_highlights(hl)))
+                        .child(
+                            div()
+                                .pl(px(self.char_w * 0.6))
+                                .whitespace_nowrap()
+                                .overflow_hidden()
+                                .child(
+                                    StyledText::new(SharedString::from(shown)).with_highlights(hl),
+                                ),
+                        )
                 };
-                let toggle = |label: &'static str, on: bool| {
+                let toggle = |label: &'static str, on: bool, which: u8| {
                     div()
                         .px(px(5.0))
                         .rounded(px(3.0))
+                        .cursor_pointer()
                         .when(on, |d| d.bg(c(t.gutter_active)).text_color(c(t.bg)))
-                        .when(!on, |d| d.text_color(c(t.muted)))
+                        .when(!on, |d| {
+                            d.text_color(c(t.muted))
+                                .hover(|s| s.bg(c(t.status_mid)).text_color(c(t.fg)))
+                        })
+                        .on_mouse_down(
+                            MouseButton::Left,
+                            cx.listener(move |this, _: &MouseDownEvent, _, cx| {
+                                cx.stop_propagation();
+                                if let Some(Overlay::Find(p)) = &mut this.overlay {
+                                    match which {
+                                        0 => p.st.match_case = !p.st.match_case,
+                                        1 => p.st.whole_word = !p.st.whole_word,
+                                        _ => p.st.regex = !p.st.regex,
+                                    }
+                                    this.find_refresh();
+                                }
+                                cx.notify();
+                            }),
+                        )
+                        .child(label)
+                };
+                let action_btn = |label: &'static str, on_click: fn(&mut Self)| {
+                    div()
+                        .px(px(5.0))
+                        .rounded(px(3.0))
+                        .cursor_pointer()
+                        .text_color(c(t.muted))
+                        .hover(|s| s.bg(c(t.status_mid)).text_color(c(t.fg)))
+                        .on_mouse_down(
+                            MouseButton::Left,
+                            cx.listener(move |this, _: &MouseDownEvent, _, cx| {
+                                cx.stop_propagation();
+                                on_click(this);
+                                cx.notify();
+                            }),
+                        )
                         .child(label)
                 };
                 let count = match (p.error, p.count) {
@@ -2163,7 +2764,7 @@ impl Mencatat {
                     .absolute()
                     .top(px(self.tab_bar_h + 6.0))
                     .right(px(16.0))
-                    .w(px((width - 32.0).clamp(240.0, 460.0)))
+                    .w(px((width - 32.0).clamp(280.0, 520.0)))
                     .flex()
                     .flex_col()
                     .gap(px(4.0))
@@ -2174,17 +2775,37 @@ impl Mencatat {
                     .border_color(c(t.border))
                     .rounded(px(6.0))
                     .shadow_lg()
+                    .on_mouse_down(
+                        MouseButton::Left,
+                        cx.listener(|_, _: &MouseDownEvent, _, cx| cx.stop_propagation()),
+                    )
                     .child(
                         div()
                             .flex()
                             .flex_row()
                             .items_center()
                             .gap(px(4.0))
-                            .child(field(icons::SEARCH, &p.st.query, !p.in_replace, p.error))
-                            .child(toggle("Aa", p.st.match_case))
-                            .child(toggle("ab", p.st.whole_word))
-                            .child(toggle(".*", p.st.regex))
-                            .child(div().w(px(self.char_w * 9.0)).flex().justify_end().text_color(c(t.muted)).child(count)),
+                            .child(field(
+                                icons::SEARCH,
+                                &p.st.query,
+                                !p.in_replace,
+                                p.error,
+                                false,
+                            ))
+                            .child(toggle("Aa", p.st.match_case, 0))
+                            .child(toggle("ab", p.st.whole_word, 1))
+                            .child(toggle(".*", p.st.regex, 2))
+                            .child(
+                                div()
+                                    .w(px(self.char_w * 8.0))
+                                    .flex()
+                                    .justify_end()
+                                    .text_color(c(t.muted))
+                                    .child(count),
+                            )
+                            .child(action_btn("↑", |this| this.find_step(false)))
+                            .child(action_btn("↓", |this| this.find_step(true)))
+                            .child(action_btn("×", Self::close_find)),
                     );
                 if p.replace_mode {
                     panel = panel.child(
@@ -2193,8 +2814,15 @@ impl Mencatat {
                             .flex_row()
                             .items_center()
                             .gap(px(4.0))
-                            .child(field(icons::REPLACE, &p.st.replace, p.in_replace, false))
-                            .child(div().text_color(c(t.muted)).child("⏎ one  Alt-A all")),
+                            .child(field(
+                                icons::REPLACE,
+                                &p.st.replace,
+                                p.in_replace,
+                                false,
+                                true,
+                            ))
+                            .child(action_btn("Replace", Self::replace_one))
+                            .child(action_btn("All", Self::replace_all)),
                     );
                 }
                 Some(div().absolute().top_0().left_0().size_full().child(panel))
@@ -2208,72 +2836,168 @@ impl Mencatat {
                 };
                 let query = format!("> {} ", p.query);
                 let qn = query.len();
-                let input = StyledText::new(SharedString::from(query))
-                    .with_highlights(vec![(qn - 1..qn, HighlightStyle { background_color: Some(c(t.cursor)), ..Default::default() })]);
+                let input = StyledText::new(SharedString::from(query)).with_highlights(vec![(
+                    qn - 1..qn,
+                    HighlightStyle {
+                        background_color: Some(c(t.cursor)),
+                        ..Default::default()
+                    },
+                )]);
                 const VISIBLE: usize = 12;
                 let start = p.selected.saturating_sub(VISIBLE - 1);
-                let items = p.filtered.iter().enumerate().skip(start).take(VISIBLE).map(|(i, &idx)| {
-                    let name = p.items[idx].clone();
-                    let mut row = div().px(px(6.0)).rounded(px(3.0)).whitespace_nowrap().overflow_hidden().child(name.clone());
-                    if i == p.selected {
-                        row = row.bg(t.sel());
-                    }
-                    if p.kind == PickerKind::Font {
-                        row = row.font_family(name);
-                    }
-                    row
-                });
-                Some(shell.child(
-                    panel(icon, title.into(), format!("{}/{}  ↑↓ ⏎ esc", p.filtered.len(), p.items.len()))
+                let items =
+                    p.filtered
+                        .iter()
+                        .enumerate()
+                        .skip(start)
+                        .take(VISIBLE)
+                        .map(|(i, &idx)| {
+                            let raw = p.items[idx].clone();
+                            let shown = if p.kind == PickerKind::Recent {
+                                crate::wsl::display_short(&raw)
+                            } else {
+                                raw.clone()
+                            };
+                            let mut row = div()
+                                .px(px(6.0))
+                                .rounded(px(3.0))
+                                .cursor_pointer()
+                                .whitespace_nowrap()
+                                .overflow_hidden()
+                                .on_mouse_move(cx.listener(
+                                    move |this, _: &gpui::MouseMoveEvent, _, cx| {
+                                        if let Some(Overlay::Picker(p)) = &mut this.overlay
+                                            && p.selected != i
+                                        {
+                                            p.selected = i;
+                                            this.preview_picker();
+                                            cx.notify();
+                                        }
+                                    },
+                                ))
+                                .on_mouse_down(
+                                    MouseButton::Left,
+                                    cx.listener(move |this, _: &MouseDownEvent, _, cx| {
+                                        cx.stop_propagation();
+                                        if let Some(Overlay::Picker(p)) = &mut this.overlay {
+                                            p.selected = i;
+                                        }
+                                        this.confirm_picker(cx);
+                                        cx.notify();
+                                    }),
+                                )
+                                .child(shown);
+                            if i == p.selected {
+                                row = row.bg(t.sel());
+                            }
+                            if p.kind == PickerKind::Font {
+                                row = row.font_family(raw);
+                            }
+                            row
+                        });
+                Some(
+                    shell.child(
+                        panel(
+                            icon,
+                            title.into(),
+                            format!("{}/{}  ↑↓ ⏎ esc", p.filtered.len(), p.items.len()),
+                        )
                         .child(div().pb(px(4.0)).child(input))
                         .children(items),
-                ))
+                    ),
+                )
             }
             Overlay::Help => {
                 let rows: &[(&str, &str)] = &[
                     ("h j k l  w b e  W B E  ge", "move by char / word"),
-                    ("0 ^ $  gg G  {n}G  :{n}", "line start/end, file, go to line"),
-                    ("f t F T  ; ,  %  { }", "find in line, matching pair, paragraph"),
-                    ("H M L  Ctrl-d/u/f/b  zz zt zb", "screen motions & scrolling"),
+                    (
+                        "0 ^ $  gg G  {n}G  :{n}",
+                        "line start/end, file, go to line",
+                    ),
+                    (
+                        "f t F T  ; ,  %  { }",
+                        "find in line, matching pair, paragraph",
+                    ),
+                    (
+                        "H M L  Ctrl-d/u/f/b  zz zt zb",
+                        "screen motions & scrolling",
+                    ),
                     ("i a I A o O  s S  C", "enter insert mode"),
                     ("d c y > <  gu gU g~ + motion", "operators (dd cc yy >> <<)"),
                     ("iw aw i\" a\" i( a( i{ ip ap", "text objects"),
-                    ("x X D Y  p P  J  r ~  .", "edit, put, join, replace, repeat"),
+                    (
+                        "x X D Y  p P  J  r ~  .",
+                        "edit, put, join, replace, repeat",
+                    ),
                     ("u  Ctrl-r", "undo / redo"),
                     ("v V  o", "visual / visual line, swap end"),
                     ("/ ? n N * #  :noh", "search (smartcase regex)"),
                     (":s/a/b/g  :%s  :'<,'>s", "substitute"),
-                    (":w :q :wq :x :e file :e! :enew", "files (Ctrl-S, Ctrl-O too)"),
-                    ("gt gT {n}gt  :tabe file  :tabc  :qa", "tabs (Ctrl-T, Ctrl-W, Ctrl-Tab)"),
+                    (
+                        ":w :q :wq :x :e file :e! :enew",
+                        "files (Ctrl-S, Ctrl-O too)",
+                    ),
+                    (
+                        "gt gT {n}gt  :tabe file  :tabc  :qa",
+                        "tabs (Ctrl-T, Ctrl-W, Ctrl-Tab)",
+                    ),
                     ("Ctrl-F  Ctrl-H  F3 Shift-F3", "find / replace panel"),
-                    ("  Alt-C Alt-W Alt-R  Alt-A", "  case, word, regex, replace all"),
+                    (
+                        "  Alt-C Alt-W Alt-R  Alt-A",
+                        "  case, word, regex, replace all",
+                    ),
                     (":set spell  ]s [s  z=", "spell check, next/prev, suggest"),
                     ("Ctrl-P  :hardcopy", "print"),
                     (":theme [name]  :font [name]  :fs N", "appearance"),
-                    (":set wrap nu rnu ff=dos|unix", "options (Alt-Z toggles wrap)"),
+                    (
+                        ":set wrap nu rnu ff=dos|unix",
+                        "options (Alt-Z toggles wrap)",
+                    ),
                     ("Ctrl-= Ctrl-- Ctrl-0  Ctrl+wheel", "zoom"),
                     ("Ctrl-v (insert / :)", "paste from Windows clipboard"),
                 ];
-                let leader = LEADER_MAPS.iter().map(|(k, d)| format!("␣{k} {d}")).collect::<Vec<_>>().join("   ");
+                let leader = LEADER_MAPS
+                    .iter()
+                    .map(|(k, d)| format!("␣{k} {d}"))
+                    .collect::<Vec<_>>()
+                    .join("   ");
                 let key_w = px(self.char_w * 38.0);
                 Some(
                     shell.child(
-                        panel(icons::KEYBOARD, "Keys".into(), "y/d/p ↔ Windows clipboard  esc".into())
-                            .children(rows.iter().map(|(k, d)| {
-                                div()
-                                    .flex()
-                                    .flex_row()
-                                    .child(div().w(key_w).flex_none().text_color(c(t.gutter_active)).child(k.to_string()))
-                                    .child(div().text_color(c(t.fg)).child(d.to_string()))
-                            }))
-                            .child(
-                                div()
-                                    .flex()
-                                    .flex_row()
-                                    .pt(px(6.0))
-                                    .text_color(c(t.muted))
-                                    .child(self.chip(icons::LEADER, "␣", leader).pl_0()),
-                            ),
+                        panel(
+                            icons::KEYBOARD,
+                            "Keys".into(),
+                            "y/d/p ↔ Windows clipboard  esc".into(),
+                        )
+                        .child(
+                            div()
+                                .id("help-scroll")
+                                .max_h(px((height - self.line_h * 5.0).max(180.0)))
+                                .overflow_y_scroll()
+                                .flex()
+                                .flex_col()
+                                .children(rows.iter().map(|(k, d)| {
+                                    div()
+                                        .flex()
+                                        .flex_row()
+                                        .child(
+                                            div()
+                                                .w(key_w)
+                                                .flex_none()
+                                                .text_color(c(t.gutter_active))
+                                                .child(k.to_string()),
+                                        )
+                                        .child(div().text_color(c(t.fg)).child(d.to_string()))
+                                }))
+                                .child(
+                                    div()
+                                        .flex()
+                                        .flex_row()
+                                        .pt(px(6.0))
+                                        .text_color(c(t.muted))
+                                        .child(self.chip(icons::LEADER, "␣", leader).pl_0()),
+                                ),
+                        ),
                     ),
                 )
             }
@@ -2288,22 +3012,41 @@ impl Render for Mencatat {
         let font = gpui::font(self.font_family.clone());
         let text_system = cx.text_system().clone();
         let font_id = text_system.resolve_font(&font);
-        self.char_w = text_system.advance(font_id, px(font_px), 'm').map(|s| f32::from(s.width)).unwrap_or(font_px * 0.6);
+        self.char_w = text_system
+            .advance(font_id, px(font_px), 'm')
+            .map(|s| f32::from(s.width))
+            .unwrap_or(font_px * 0.6);
         self.line_h = (font_px * 1.45).round();
 
         let vp = window.viewport_size();
         let (width, height) = (f32::from(vp.width), f32::from(vp.height));
         // the tab bar appears once there is more than one tab
-        self.tab_bar_h = if self.tabs.len() > 1 { (self.line_h + 6.0).round() } else { 0.0 };
-        let rows_fit = (((height - self.tab_bar_h - PAD_Y * 2.0 - self.line_h * 2.0) / self.line_h).floor() as usize).max(1);
+        self.tab_bar_h = if self.tabs.len() > 1 {
+            (self.line_h + 6.0).round()
+        } else {
+            0.0
+        };
+        let rows_fit = (((height - self.tab_bar_h - PAD_Y * 2.0 - self.line_h * 2.0) / self.line_h)
+            .floor() as usize)
+            .max(1);
 
         let numbers = self.config.number || self.config.relative_number;
         let digits = self.ed.buf.len().to_string().len().max(3);
-        self.gutter_w = if numbers { (digits + 2) as f32 * self.char_w } else { self.char_w };
+        self.gutter_w = if numbers {
+            (digits + 2) as f32 * self.char_w
+        } else {
+            self.char_w
+        };
         let cols = (((width - self.gutter_w - self.char_w) / self.char_w).floor() as usize).max(8);
         let wrap = self.config.wrap;
 
-        self.ed.ensure_visible(rows_fit, |buf, r| if wrap { wrap_line(buf.line(r), cols).len() } else { 1 });
+        self.ed.ensure_visible(rows_fit, |buf, r| {
+            if wrap {
+                wrap_line(buf.line(r), cols).len()
+            } else {
+                1
+            }
+        });
 
         // horizontal scroll (no wrap)
         if wrap {
@@ -2320,7 +3063,11 @@ impl Render for Mencatat {
         }
 
         // window title, Notepad style
-        let title = format!("{}{} - Mencatat", if self.ed.is_dirty() { "*" } else { "" }, self.display_name());
+        let title = format!(
+            "{}{} - Mencatat",
+            if self.ed.is_dirty() { "*" } else { "" },
+            self.display_name()
+        );
         if title != self.title {
             window.set_window_title(&title);
             self.title = title;
@@ -2335,12 +3082,22 @@ impl Render for Mencatat {
                     if infos.len() >= rows_fit {
                         break;
                     }
-                    infos.push(RowInfo { line, start: s, end: e, base: 0 });
+                    infos.push(RowInfo {
+                        line,
+                        start: s,
+                        end: e,
+                        base: 0,
+                    });
                 }
             } else {
                 // only the horizontally visible slice is shaped, so very long lines stay cheap
                 let (s, e, base) = visible_window(self.ed.buf.line(line), self.h_scroll, cols);
-                infos.push(RowInfo { line, start: s, end: e, base });
+                infos.push(RowInfo {
+                    line,
+                    start: s,
+                    end: e,
+                    base,
+                });
             }
             line += 1;
         }
@@ -2361,7 +3118,11 @@ impl Render for Mencatat {
                 chars = l.chars().collect();
                 matches = re.as_ref().map(|re| match_cols(re, l)).unwrap_or_default();
                 // cached per line text, so Windows is only asked about new lines
-                spells = if spell_on { self.speller.errors(l).to_vec() } else { Vec::new() };
+                spells = if spell_on {
+                    self.speller.errors(l).to_vec()
+                } else {
+                    Vec::new()
+                };
             }
             let first = info.start == 0;
             let gutter: SharedString = if !numbers || !first {
@@ -2372,13 +3133,23 @@ impl Render for Mencatat {
                 (info.line + 1).to_string().into()
             };
             let shift = if wrap { 0 } else { self.h_scroll };
-            row_elems.push(self.render_row(info, &chars, &matches, &spells, sel, gutter, info.line == cur_row, shift, info.base));
+            row_elems.push(self.render_row(
+                info,
+                &chars,
+                &matches,
+                &spells,
+                sel,
+                gutter,
+                info.line == cur_row,
+                shift,
+                info.base,
+            ));
         }
         self.rows = infos;
 
         let status = self.render_status();
         let cmdline = self.render_cmdline();
-        let overlay = self.render_overlay(width);
+        let overlay = self.render_overlay(width, height, cx);
         let tab_bar = self.render_tabs(cx);
         let body = if self.loading {
             div()
@@ -2391,7 +3162,13 @@ impl Render for Mencatat {
                 .children(self.glyph(icons::LOADING, ""))
                 .child(format!("loading {}", self.display_name()))
         } else {
-            div().flex_1().overflow_hidden().pt(px(PAD_Y)).flex().flex_col().children(row_elems)
+            div()
+                .flex_1()
+                .overflow_hidden()
+                .pt(px(PAD_Y))
+                .flex()
+                .flex_col()
+                .children(row_elems)
         };
 
         div()

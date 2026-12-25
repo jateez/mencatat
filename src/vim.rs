@@ -213,7 +213,11 @@ enum Action {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Kind {
     Move(Motion),
-    Operate { op: Op, count2: Option<usize>, target: Target },
+    Operate {
+        op: Op,
+        count2: Option<usize>,
+        target: Target,
+    },
     Act(Action),
 }
 
@@ -247,7 +251,9 @@ fn parse_count(keys: &[Key], i: &mut usize) -> Option<usize> {
 
 fn parse_motion(keys: &[Key], i: usize) -> Parse<(Motion, usize)> {
     use Key::*;
-    let Some(k) = keys.get(i) else { return Incomplete };
+    let Some(k) = keys.get(i) else {
+        return Incomplete;
+    };
     let m = match k {
         Char('h') | Left | Backspace => Motion::Left,
         Char('l') | Right => Motion::Right,
@@ -291,7 +297,11 @@ fn parse_motion(keys: &[Key], i: usize) -> Parse<(Motion, usize)> {
             return match keys.get(i + 1) {
                 None => Incomplete,
                 Some(Char(ch)) => Done((
-                    Motion::Find { ch: *ch, fwd: c.is_lowercase(), till: c.eq_ignore_ascii_case(&'t') },
+                    Motion::Find {
+                        ch: *ch,
+                        fwd: c.is_lowercase(),
+                        till: c.eq_ignore_ascii_case(&'t'),
+                    },
                     i + 2,
                 )),
                 _ => Invalid,
@@ -350,16 +360,27 @@ fn parse_normal(keys: &[Key]) -> Parse<Cmd> {
     use Key::*;
     let mut i = 0;
     let count = parse_count(keys, &mut i);
-    let Some(k) = keys.get(i) else { return Incomplete };
+    let Some(k) = keys.get(i) else {
+        return Incomplete;
+    };
 
     match op_for(keys, i) {
         Incomplete => return Incomplete,
         Invalid => return Invalid,
         Done(Some((op, j, ch))) => {
-            let Some(next) = keys.get(j) else { return Incomplete };
+            let Some(next) = keys.get(j) else {
+                return Incomplete;
+            };
             // dd, cc, yy, >>, <<, guu, gUU, g~~
             if *next == Char(ch) {
-                return Done(Cmd { count, kind: Kind::Operate { op, count2: None, target: Target::Line } });
+                return Done(Cmd {
+                    count,
+                    kind: Kind::Operate {
+                        op,
+                        count2: None,
+                        target: Target::Line,
+                    },
+                });
             }
             let mut j = j;
             let count2 = parse_count(keys, &mut j);
@@ -367,13 +388,27 @@ fn parse_normal(keys: &[Key]) -> Parse<Cmd> {
                 return match parse_obj(keys, j) {
                     Incomplete => Incomplete,
                     Invalid => Invalid,
-                    Done((obj, _)) => Done(Cmd { count, kind: Kind::Operate { op, count2, target: Target::Obj(obj) } }),
+                    Done((obj, _)) => Done(Cmd {
+                        count,
+                        kind: Kind::Operate {
+                            op,
+                            count2,
+                            target: Target::Obj(obj),
+                        },
+                    }),
                 };
             }
             return match parse_motion(keys, j) {
                 Incomplete => Incomplete,
                 Invalid => Invalid,
-                Done((m, _)) => Done(Cmd { count, kind: Kind::Operate { op, count2, target: Target::Motion(m) } }),
+                Done((m, _)) => Done(Cmd {
+                    count,
+                    kind: Kind::Operate {
+                        op,
+                        count2,
+                        target: Target::Motion(m),
+                    },
+                }),
             };
         }
         Done(None) => {}
@@ -436,18 +471,26 @@ fn parse_normal(keys: &[Key]) -> Parse<Cmd> {
             return match parse_motion(keys, i) {
                 Incomplete => Incomplete,
                 Invalid => Invalid,
-                Done((m, _)) => Done(Cmd { count, kind: Kind::Move(m) }),
+                Done((m, _)) => Done(Cmd {
+                    count,
+                    kind: Kind::Move(m),
+                }),
             };
         }
     };
-    Done(Cmd { count, kind: Kind::Act(act) })
+    Done(Cmd {
+        count,
+        kind: Kind::Act(act),
+    })
 }
 
 fn parse_visual(keys: &[Key]) -> Parse<Cmd> {
     use Key::*;
     let mut i = 0;
     let count = parse_count(keys, &mut i);
-    let Some(k) = keys.get(i) else { return Incomplete };
+    let Some(k) = keys.get(i) else {
+        return Incomplete;
+    };
     let act = match k {
         Char('d') | Char('x') | Delete => Action::VisualOp(Op::Delete),
         Char('c') | Char('s') => Action::VisualOp(Op::Change),
@@ -491,7 +534,10 @@ fn parse_visual(keys: &[Key]) -> Parse<Cmd> {
                 return match parse_motion(keys, i) {
                     Incomplete => Incomplete,
                     Invalid => Invalid,
-                    Done((m, _)) => Done(Cmd { count, kind: Kind::Move(m) }),
+                    Done((m, _)) => Done(Cmd {
+                        count,
+                        kind: Kind::Move(m),
+                    }),
                 };
             }
         },
@@ -499,11 +545,17 @@ fn parse_visual(keys: &[Key]) -> Parse<Cmd> {
             return match parse_motion(keys, i) {
                 Incomplete => Incomplete,
                 Invalid => Invalid,
-                Done((m, _)) => Done(Cmd { count, kind: Kind::Move(m) }),
+                Done((m, _)) => Done(Cmd {
+                    count,
+                    kind: Kind::Move(m),
+                }),
             };
         }
     };
-    Done(Cmd { count, kind: Kind::Act(act) })
+    Done(Cmd {
+        count,
+        kind: Kind::Act(act),
+    })
 }
 
 fn parse_leader(keys: &[Key]) -> Parse<String> {
@@ -554,7 +606,11 @@ fn leading_ws(s: &str) -> String {
 
 fn first_non_blank(s: &str) -> usize {
     let n = s.chars().take_while(|c| c.is_whitespace()).count();
-    if n >= char_len(s) { char_len(s).saturating_sub(1) } else { n }
+    if n >= char_len(s) {
+        char_len(s).saturating_sub(1)
+    } else {
+        n
+    }
 }
 
 /// Builds a regex with vim-like smartcase; invalid patterns are taken literally.
@@ -567,7 +623,11 @@ pub fn build_search_regex(pat: &str) -> Option<Regex> {
     RegexBuilder::new(&translated)
         .case_insensitive(ci)
         .build()
-        .or_else(|_| RegexBuilder::new(&regex::escape(pat)).case_insensitive(ci).build())
+        .or_else(|_| {
+            RegexBuilder::new(&regex::escape(pat))
+                .case_insensitive(ci)
+                .build()
+        })
         .ok()
 }
 
@@ -601,13 +661,21 @@ struct Change {
 
 impl Change {
     fn new(cursor: Pos, version: u64) -> Self {
-        Self { edits: Vec::new(), cursor, version, bytes: 0 }
+        Self {
+            edits: Vec::new(),
+            cursor,
+            version,
+            bytes: 0,
+        }
     }
 }
 
 /// Approximate heap footprint of saved lines, used to bound undo memory.
 fn lines_bytes(lines: &[String]) -> usize {
-    lines.iter().map(|l| l.capacity() + std::mem::size_of::<String>()).sum()
+    lines
+        .iter()
+        .map(|l| l.capacity() + std::mem::size_of::<String>())
+        .sum()
 }
 
 /// Characters in `lines`, not counting line breaks.
@@ -700,7 +768,13 @@ impl Editor {
 
     /// Replaces the whole buffer (e.g. after opening a file) and resets history.
     pub fn load(&mut self, lines: Vec<String>) {
-        self.buf = Buffer { lines: if lines.is_empty() { vec![String::new()] } else { lines } };
+        self.buf = Buffer {
+            lines: if lines.is_empty() {
+                vec![String::new()]
+            } else {
+                lines
+            },
+        };
         self.text_chars = lines_chars(&self.buf.lines);
         self.cursor = Pos::default();
         self.mode = Mode::Normal;
@@ -785,7 +859,9 @@ impl Editor {
 
     /// Keeps undo history within [`UNDO_LIMIT`] steps and [`UNDO_BUDGET_BYTES`].
     fn trim_undo(&mut self) {
-        while self.undo.len() > 1 && (self.undo.len() > UNDO_LIMIT || self.undo_bytes > UNDO_BUDGET_BYTES) {
+        while self.undo.len() > 1
+            && (self.undo.len() > UNDO_LIMIT || self.undo_bytes > UNDO_BUDGET_BYTES)
+        {
             if let Some(old) = self.undo.pop_front() {
                 self.undo_bytes = self.undo_bytes.saturating_sub(old.bytes);
             }
@@ -803,24 +879,38 @@ impl Editor {
         // Consecutive edits inside the region the previous edit produced (for
         // example typing on one line) merge into it: the original lines are
         // already saved, so nothing new is copied.
-        let merge = change.edits.last().is_some_and(|e| start >= e.start && end <= e.start + e.new_count);
+        let merge = change
+            .edits
+            .last()
+            .is_some_and(|e| start >= e.start && end <= e.start + e.new_count);
         // size of the recorded region before `f` runs
-        let region = if merge { change.edits.last().map_or(0, |e| e.new_count) } else { end - start };
+        let region = if merge {
+            change.edits.last().map_or(0, |e| e.new_count)
+        } else {
+            end - start
+        };
         if !merge {
             let old = self.buf.lines[start..end].to_vec();
             let bytes = lines_bytes(&old);
             change.bytes += bytes;
             self.undo_bytes += bytes;
-            change.edits.push(Edit { start, old, new_count: 0 });
+            change.edits.push(Edit {
+                start,
+                old,
+                new_count: 0,
+            });
         }
         let chars_before = lines_chars(&self.buf.lines[start..end]);
         let r = f(&mut self.buf);
         let after = self.buf.lines.len();
         let new_end = (end + after).saturating_sub(before).min(after);
-        self.text_chars = (self.text_chars + lines_chars(&self.buf.lines[start.min(new_end)..new_end])).saturating_sub(chars_before);
+        self.text_chars = (self.text_chars
+            + lines_chars(&self.buf.lines[start.min(new_end)..new_end]))
+        .saturating_sub(chars_before);
         // the region grew or shrank by the change in line count (f only removes
         // lines inside start..end, so this never underflows)
-        change.edits.last_mut().expect("edit recorded").new_count = (region + after).saturating_sub(before);
+        change.edits.last_mut().expect("edit recorded").new_count =
+            (region + after).saturating_sub(before);
         self.touch();
         self.redo.clear();
         r
@@ -836,7 +926,11 @@ impl Editor {
             let added = lines_chars(&e.old);
             let removed: Vec<String> = self.buf.lines.splice(start..end, e.old).collect();
             self.text_chars = (self.text_chars + added).saturating_sub(lines_chars(&removed));
-            inverse.push(Edit { start, old: removed, new_count: restored });
+            inverse.push(Edit {
+                start,
+                old: removed,
+                new_count: restored,
+            });
         }
         if self.buf.lines.is_empty() {
             self.buf.lines.push(String::new());
@@ -876,7 +970,11 @@ impl Editor {
 
     fn max_col(&self, row: usize) -> usize {
         let len = self.buf.line_len(row);
-        if self.mode == Mode::Insert { len } else { len.saturating_sub(1) }
+        if self.mode == Mode::Insert {
+            len
+        } else {
+            len.saturating_sub(1)
+        }
     }
 
     fn clamp_cursor(&mut self) {
@@ -901,10 +999,10 @@ impl Editor {
         match host.get_clipboard() {
             Some(t) => {
                 let t = t.replace("\r\n", "\n");
-                if let Some((r, lw)) = &self.register {
-                    if *r == t {
-                        return Some((t, *lw));
-                    }
+                if let Some((r, lw)) = &self.register
+                    && *r == t
+                {
+                    return Some((t, *lw));
                 }
                 let lw = t.ends_with('\n');
                 Some((t, lw))
@@ -933,7 +1031,9 @@ impl Editor {
     }
 
     fn normal_key(&mut self, key: Key, host: &mut dyn Host) -> Vec<Effect> {
-        if matches!(key, Key::Esc | Key::Ctrl('[')) || (key == Key::Ctrl('c') && !self.mode.is_visual()) {
+        if matches!(key, Key::Esc | Key::Ctrl('['))
+            || (key == Key::Ctrl('c') && !self.mode.is_visual())
+        {
             if self.pending.is_empty() && self.mode.is_visual() {
                 self.mode = Mode::Normal;
                 self.clamp_cursor();
@@ -958,7 +1058,11 @@ impl Editor {
             };
         }
 
-        let parsed = if self.mode.is_visual() { parse_visual(&keys) } else { parse_normal(&keys) };
+        let parsed = if self.mode.is_visual() {
+            parse_visual(&keys)
+        } else {
+            parse_normal(&keys)
+        };
         match parsed {
             Incomplete => Vec::new(),
             Invalid => {
@@ -992,7 +1096,10 @@ impl Editor {
                     if self.mode.is_visual() {
                         self.cursor = self.buf.clamp(p);
                         if self.mode == Mode::Visual {
-                            self.cursor.col = self.cursor.col.min(self.buf.line_len(p.row).saturating_sub(1));
+                            self.cursor.col = self
+                                .cursor
+                                .col
+                                .min(self.buf.line_len(p.row).saturating_sub(1));
                         }
                     } else {
                         self.clamp_cursor();
@@ -1010,7 +1117,9 @@ impl Editor {
                     (None, None) => None,
                     (a, b) => Some(a.unwrap_or(1) * b.unwrap_or(1)),
                 };
-                let Some(range) = self.op_range(op, target, n) else { return Vec::new() };
+                let Some(range) = self.op_range(op, target, n) else {
+                    return Vec::new();
+                };
                 let changes = op != Op::Yank;
                 self.apply_op(op, range, host);
                 if changes {
@@ -1158,7 +1267,15 @@ impl Editor {
         }
     }
 
-    fn find_in_line(&self, from: Pos, ch: char, fwd: bool, till: bool, n: usize, repeat: bool) -> Option<Pos> {
+    fn find_in_line(
+        &self,
+        from: Pos,
+        ch: char,
+        fwd: bool,
+        till: bool,
+        n: usize,
+        repeat: bool,
+    ) -> Option<Pos> {
         let chars: Vec<char> = self.buf.line(from.row).chars().collect();
         let mut col = from.col as isize;
         let skip = if repeat && till { 1 } else { 0 };
@@ -1176,7 +1293,11 @@ impl Editor {
             }
             col = c;
         }
-        let col = if till { if fwd { col - 1 } else { col + 1 } } else { col };
+        let col = if till {
+            if fwd { col - 1 } else { col + 1 }
+        } else {
+            col
+        };
         Some(Pos::new(from.row, col.max(0) as usize))
     }
 
@@ -1248,24 +1369,39 @@ impl Editor {
         for _ in 0..n {
             let mut found = None;
             for step in 0..=rows {
-                let row = if fwd { (cur.row + step) % rows } else { (cur.row + rows * 2 - step) % rows };
+                let row = if fwd {
+                    (cur.row + step) % rows
+                } else {
+                    (cur.row + rows * 2 - step) % rows
+                };
                 let cols = match_cols(&re, self.buf.line(row));
                 let hit = if fwd {
                     cols.iter().map(|m| m.0).find(|&c| step > 0 || c > cur.col)
                 } else {
-                    cols.iter().rev().map(|m| m.0).find(|&c| step > 0 || c < cur.col)
+                    cols.iter()
+                        .rev()
+                        .map(|m| m.0)
+                        .find(|&c| step > 0 || c < cur.col)
                 };
                 let hit = hit.or_else(|| {
                     // wrapped all the way round onto the starting line
                     if step == rows {
-                        if fwd { cols.first().map(|m| m.0) } else { cols.last().map(|m| m.0) }
+                        if fwd {
+                            cols.first().map(|m| m.0)
+                        } else {
+                            cols.last().map(|m| m.0)
+                        }
                     } else {
                         None
                     }
                 });
                 if let Some(c) = hit {
                     if (fwd && row < cur.row) || (!fwd && row > cur.row) || (step == rows) {
-                        self.info(if fwd { "search hit BOTTOM, continuing at TOP" } else { "search hit TOP, continuing at BOTTOM" });
+                        self.info(if fwd {
+                            "search hit BOTTOM, continuing at TOP"
+                        } else {
+                            "search hit TOP, continuing at BOTTOM"
+                        });
                     }
                     found = Some(Pos::new(row, c));
                     break;
@@ -1312,11 +1448,19 @@ impl Editor {
             Motion::Left => Pos::new(p.row, p.col.saturating_sub(n)),
             Motion::Right => {
                 let len = self.buf.line_len(p.row);
-                let max = if for_op || self.mode == Mode::Insert { len } else { len.saturating_sub(1) };
+                let max = if for_op || self.mode == Mode::Insert {
+                    len
+                } else {
+                    len.saturating_sub(1)
+                };
                 Pos::new(p.row, (p.col + n).min(max))
             }
             Motion::Up | Motion::Down => {
-                let row = if m == Motion::Up { p.row.saturating_sub(n) } else { (p.row + n).min(last) };
+                let row = if m == Motion::Up {
+                    p.row.saturating_sub(n)
+                } else {
+                    (p.row + n).min(last)
+                };
                 if !for_op && row == p.row {
                     return None;
                 }
@@ -1428,7 +1572,9 @@ impl Editor {
 
     fn motion_inclusive(&self, m: Motion) -> bool {
         match m {
-            Motion::WordEnd(_) | Motion::WordEndBack(_) | Motion::LineEnd | Motion::MatchPair => true,
+            Motion::WordEnd(_) | Motion::WordEndBack(_) | Motion::LineEnd | Motion::MatchPair => {
+                true
+            }
             Motion::Find { fwd, .. } => fwd,
             Motion::RepeatFind(rev) => self.last_find.is_some_and(|(_, fwd, _)| fwd != rev),
             _ => false,
@@ -1447,37 +1593,49 @@ impl Editor {
             Target::Obj(obj) => self.text_object(obj),
             Target::Motion(m) => {
                 // `cw` on a word behaves like `ce`.
-                if op == Op::Change {
-                    if let Motion::WordFwd(big) = m {
-                        if class(self.ch(cur), big) != Class::Space {
-                            let mut q = cur;
-                            for i in 0..n.unwrap_or(1) {
-                                if i > 0 {
-                                    q = self.word_end(q, big);
+                if op == Op::Change
+                    && let Motion::WordFwd(big) = m
+                    && class(self.ch(cur), big) != Class::Space
+                {
+                    let mut q = cur;
+                    for i in 0..n.unwrap_or(1) {
+                        if i > 0 {
+                            q = self.word_end(q, big);
+                        } else {
+                            let c = class(self.ch(q), big);
+                            while let Some(nx) = self.next(q) {
+                                if nx.row == q.row && class(self.ch(nx), big) == c {
+                                    q = nx;
                                 } else {
-                                    let c = class(self.ch(q), big);
-                                    while let Some(nx) = self.next(q) {
-                                        if nx.row == q.row && class(self.ch(nx), big) == c {
-                                            q = nx;
-                                        } else {
-                                            break;
-                                        }
-                                    }
+                                    break;
                                 }
                             }
-                            return Some(Range::Chars(cur, Pos::new(q.row, q.col + 1)));
                         }
                     }
+                    return Some(Range::Chars(cur, Pos::new(q.row, q.col + 1)));
                 }
                 let inclusive = self.motion_inclusive(m);
                 let target = self.eval_motion(m, n, true)?;
                 if Self::motion_linewise(m) {
-                    return Some(Range::Lines(cur.row.min(target.row), cur.row.max(target.row)));
+                    return Some(Range::Lines(
+                        cur.row.min(target.row),
+                        cur.row.max(target.row),
+                    ));
                 }
-                let (a, mut b) = if target < cur { (target, cur) } else { (cur, target) };
+                let (a, mut b) = if target < cur {
+                    (target, cur)
+                } else {
+                    (cur, target)
+                };
                 if inclusive {
-                    b = Pos::new(b.row, (b.col + 1).min(self.buf.line_len(b.row).max(b.col + 1)));
-                } else if b.row > a.row && b.col == 0 && !matches!(m, Motion::SearchNext(_) | Motion::SearchWord(_)) {
+                    b = Pos::new(
+                        b.row,
+                        (b.col + 1).min(self.buf.line_len(b.row).max(b.col + 1)),
+                    );
+                } else if b.row > a.row
+                    && b.col == 0
+                    && !matches!(m, Motion::SearchNext(_) | Motion::SearchWord(_))
+                {
                     b = Pos::new(b.row - 1, self.buf.line_len(b.row - 1));
                 }
                 if a == b {
@@ -1522,7 +1680,14 @@ impl Editor {
                     Range::Chars(a, _) => self.cursor = a,
                     Range::Lines(a, _) => {
                         if a < self.cursor.row || self.mode.is_visual() {
-                            self.cursor = Pos::new(a, if self.mode.is_visual() { 0 } else { self.cursor.col });
+                            self.cursor = Pos::new(
+                                a,
+                                if self.mode.is_visual() {
+                                    0
+                                } else {
+                                    self.cursor.col
+                                },
+                            );
                         }
                     }
                 }
@@ -1560,16 +1725,31 @@ impl Editor {
                 self.checkpoint();
                 let (a, b) = match r {
                     Range::Lines(a, b) => (a, b),
-                    Range::Chars(a, b) => (a.row, if b.col == 0 && b.row > a.row { b.row - 1 } else { b.row }),
+                    Range::Chars(a, b) => (
+                        a.row,
+                        if b.col == 0 && b.row > a.row {
+                            b.row - 1
+                        } else {
+                            b.row
+                        },
+                    ),
                 };
                 for row in a..=b.min(self.buf.last_row()) {
                     let line = self.buf.line(row).to_string();
                     let new = if op == Op::Indent {
-                        if line.is_empty() { line } else { format!("{}{line}", " ".repeat(SHIFT_WIDTH)) }
-                    } else if line.starts_with('\t') {
-                        line[1..].to_string()
+                        if line.is_empty() {
+                            line
+                        } else {
+                            format!("{}{line}", " ".repeat(SHIFT_WIDTH))
+                        }
+                    } else if let Some(rest) = line.strip_prefix('\t') {
+                        rest.to_string()
                     } else {
-                        let n = line.chars().take(SHIFT_WIDTH).take_while(|c| *c == ' ').count();
+                        let n = line
+                            .chars()
+                            .take(SHIFT_WIDTH)
+                            .take_while(|c| *c == ' ')
+                            .count();
                         line[n..].to_string()
                     };
                     self.set_line(row, new);
@@ -1652,12 +1832,13 @@ impl Editor {
                     .collect();
                 let mut pair = None;
                 for w in idx.chunks(2) {
-                    if let [a, b] = w {
-                        if p.col <= *b && (p.col >= *a || pair.is_none()) {
-                            pair = Some((*a, *b));
-                            if p.col >= *a {
-                                break;
-                            }
+                    if let [a, b] = w
+                        && p.col <= *b
+                        && (p.col >= *a || pair.is_none())
+                    {
+                        pair = Some((*a, *b));
+                        if p.col >= *a {
+                            break;
                         }
                     }
                 }
@@ -1731,14 +1912,23 @@ impl Editor {
     /// The current visual selection as a range.
     pub fn visual_range(&self) -> Option<Range> {
         match self.mode {
-            Mode::VisualLine => {
-                Some(Range::Lines(self.anchor.row.min(self.cursor.row), self.anchor.row.max(self.cursor.row)))
-            }
+            Mode::VisualLine => Some(Range::Lines(
+                self.anchor.row.min(self.cursor.row),
+                self.anchor.row.max(self.cursor.row),
+            )),
             Mode::Visual => {
-                let (a, b) = if self.anchor <= self.cursor { (self.anchor, self.cursor) } else { (self.cursor, self.anchor) };
+                let (a, b) = if self.anchor <= self.cursor {
+                    (self.anchor, self.cursor)
+                } else {
+                    (self.cursor, self.anchor)
+                };
                 let len = self.buf.line_len(b.row);
                 let end = if b.col >= len {
-                    if b.row < self.buf.last_row() { Pos::new(b.row + 1, 0) } else { Pos::new(b.row, len) }
+                    if b.row < self.buf.last_row() {
+                        Pos::new(b.row + 1, 0)
+                    } else {
+                        Pos::new(b.row, len)
+                    }
                 } else {
                     Pos::new(b.row, b.col + 1)
                 };
@@ -1757,7 +1947,13 @@ impl Editor {
         self.record(keys, true);
     }
 
-    fn exec_action(&mut self, a: Action, count: Option<usize>, keys: Vec<Key>, host: &mut dyn Host) -> Vec<Effect> {
+    fn exec_action(
+        &mut self,
+        a: Action,
+        count: Option<usize>,
+        keys: Vec<Key>,
+        host: &mut dyn Host,
+    ) -> Vec<Effect> {
         let n = count.unwrap_or(1).max(1);
         let p = self.cursor;
         match a {
@@ -1768,14 +1964,23 @@ impl Editor {
                 self.start_insert(Pos::new(p.row, col), keys);
             }
             Action::InsertStart => {
-                let col = self.buf.line(p.row).chars().take_while(|c| c.is_whitespace()).count();
+                let col = self
+                    .buf
+                    .line(p.row)
+                    .chars()
+                    .take_while(|c| c.is_whitespace())
+                    .count();
                 self.start_insert(Pos::new(p.row, col), keys);
             }
             Action::AppendEnd => self.start_insert(Pos::new(p.row, self.buf.line_len(p.row)), keys),
             Action::OpenBelow | Action::OpenAbove => {
                 self.checkpoint();
                 let indent = leading_ws(self.buf.line(p.row));
-                let row = if a == Action::OpenBelow { p.row + 1 } else { p.row };
+                let row = if a == Action::OpenBelow {
+                    p.row + 1
+                } else {
+                    p.row
+                };
                 self.splice_lines(row, row, vec![indent.clone()]);
                 self.mode = Mode::Insert;
                 self.cursor = Pos::new(row, char_len(&indent));
@@ -1787,7 +1992,11 @@ impl Editor {
                     return Vec::new();
                 }
                 let r = Range::Chars(p, Pos::new(p.row, (p.col + n).min(len)));
-                let op = if a == Action::Substitute { Op::Change } else { Op::Delete };
+                let op = if a == Action::Substitute {
+                    Op::Change
+                } else {
+                    Op::Delete
+                };
                 if len == 0 {
                     self.start_insert(p, keys);
                 } else {
@@ -1893,7 +2102,11 @@ impl Editor {
                 }
             }
             Action::Visual | Action::VisualLine => {
-                let target = if a == Action::Visual { Mode::Visual } else { Mode::VisualLine };
+                let target = if a == Action::Visual {
+                    Mode::Visual
+                } else {
+                    Mode::VisualLine
+                };
                 if self.mode == target {
                     self.mode = Mode::Normal;
                     self.clamp_cursor();
@@ -1906,9 +2119,17 @@ impl Editor {
             }
             Action::CmdLine => {
                 self.visual_before_cmd = self.visual_range();
-                self.cmdline = if self.mode.is_visual() { "'<,'>".into() } else { String::new() };
+                self.cmdline = if self.mode.is_visual() {
+                    "'<,'>".into()
+                } else {
+                    String::new()
+                };
                 if let Some(c) = count.filter(|_| !self.mode.is_visual()) {
-                    self.cmdline = if c == 1 { ".".into() } else { format!(".,.+{}", c - 1) };
+                    self.cmdline = if c == 1 {
+                        ".".into()
+                    } else {
+                        format!(".,.+{}", c - 1)
+                    };
                 }
                 self.cmd_prefix = ':';
                 self.history_idx = None;
@@ -1942,7 +2163,10 @@ impl Editor {
                         Range::Lines(a, b) => (Pos::new(a, 0), Pos::new(b, self.buf.line_len(b))),
                     };
                     let text = self.buf.slice(a, b);
-                    let new: String = text.chars().map(|x| if x == '\n' { x } else { c }).collect();
+                    let new: String = text
+                        .chars()
+                        .map(|x| if x == '\n' { x } else { c })
+                        .collect();
                     self.del(a, b);
                     self.ins(a, &new);
                     self.cursor = a;
@@ -1968,12 +2192,23 @@ impl Editor {
                 self.cursor.col = first_non_blank(self.buf.line(self.cursor.row));
                 self.want_col = self.cursor.col;
             }
-            Action::ScrollLine(down) => self.scroll_view(if down { n as isize } else { -(n as isize) }),
+            Action::ScrollLine(down) => {
+                self.scroll_view(if down { n as isize } else { -(n as isize) })
+            }
             Action::VisualOp(op) | Action::VisualLineOp(op) => {
-                let Some(mut r) = self.visual_range() else { return Vec::new() };
+                let Some(mut r) = self.visual_range() else {
+                    return Vec::new();
+                };
                 if matches!(a, Action::VisualLineOp(_)) {
                     r = match r {
-                        Range::Chars(x, y) => Range::Lines(x.row, if y.col == 0 && y.row > x.row { y.row - 1 } else { y.row }),
+                        Range::Chars(x, y) => Range::Lines(
+                            x.row,
+                            if y.col == 0 && y.row > x.row {
+                                y.row - 1
+                            } else {
+                                y.row
+                            },
+                        ),
                         l => l,
                     };
                 }
@@ -2008,7 +2243,11 @@ impl Editor {
         let last = self.buf.last_row();
         self.view_top = (self.view_top as isize + delta).clamp(0, last as isize) as usize;
         let so = SCROLL_OFF.min(self.view_rows / 2);
-        let min = if self.view_top == 0 { 0 } else { self.view_top + so };
+        let min = if self.view_top == 0 {
+            0
+        } else {
+            self.view_top + so
+        };
         let max = (self.view_top + self.view_rows.saturating_sub(1 + so)).max(min);
         let row = self.cursor.row.clamp(min.min(last), max.min(last));
         if row != self.cursor.row {
@@ -2079,17 +2318,27 @@ impl Editor {
             self.splice_lines(row, row, lines);
             self.cursor = Pos::new(row, first_non_blank(self.buf.line(row)));
         } else {
-            let at = if after && self.buf.line_len(p.row) > 0 { Pos::new(p.row, p.col + 1) } else { p };
+            let at = if after && self.buf.line_len(p.row) > 0 {
+                Pos::new(p.row, p.col + 1)
+            } else {
+                p
+            };
             let all = text.repeat(n);
             let end = self.ins(at, &all);
-            self.cursor = if all.contains('\n') { at } else { Pos::new(end.row, end.col.saturating_sub(1)) };
+            self.cursor = if all.contains('\n') {
+                at
+            } else {
+                Pos::new(end.row, end.col.saturating_sub(1))
+            };
         }
         self.clamp_cursor();
         self.want_col = self.cursor.col;
     }
 
     fn put_visual(&mut self, host: &mut dyn Host) {
-        let Some((text, linewise)) = self.get_reg(host) else { return };
+        let Some((text, linewise)) = self.get_reg(host) else {
+            return;
+        };
         let Some(r) = self.visual_range() else { return };
         self.checkpoint();
         self.mode = Mode::Normal;
@@ -2148,7 +2397,12 @@ impl Editor {
             let empty = c.edits.is_empty();
             let edits = self.revert(c.edits);
             let bytes = edits.iter().map(|e| lines_bytes(&e.old)).sum();
-            self.redo.push(Change { edits, cursor: self.cursor, version: self.version, bytes });
+            self.redo.push(Change {
+                edits,
+                cursor: self.cursor,
+                version: self.version,
+                bytes,
+            });
             self.version = c.version;
             self.cursor = c.cursor;
             self.mode = Mode::Normal;
@@ -2169,7 +2423,12 @@ impl Editor {
             let edits = self.revert(c.edits);
             let bytes = edits.iter().map(|e| lines_bytes(&e.old)).sum();
             self.undo_bytes += bytes;
-            self.undo.push_back(Change { edits, cursor: self.cursor, version: self.version, bytes });
+            self.undo.push_back(Change {
+                edits,
+                cursor: self.cursor,
+                version: self.version,
+                bytes,
+            });
             self.trim_undo();
             self.version = c.version;
             self.cursor = c.cursor;
@@ -2195,10 +2454,10 @@ impl Editor {
                 self.cursor.col = p.col.saturating_sub(1);
                 self.clamp_cursor();
                 self.want_col = self.cursor.col;
-                if !self.replaying {
-                    if let Some(rec) = self.recording.take() {
-                        self.last_change = rec;
-                    }
+                if !self.replaying
+                    && let Some(rec) = self.recording.take()
+                {
+                    self.last_change = rec;
                 }
             }
             Key::Char(c) => {
@@ -2207,13 +2466,18 @@ impl Editor {
             }
             Key::Tab => {
                 let line = self.buf.line(p.row);
-                let cells = unicode_width::UnicodeWidthStr::width(&line[..crate::buffer::byte_of(line, p.col)]);
+                let cells = unicode_width::UnicodeWidthStr::width(
+                    &line[..crate::buffer::byte_of(line, p.col)],
+                );
                 let n = SHIFT_WIDTH - cells % SHIFT_WIDTH;
                 self.cursor = self.ins(p, &" ".repeat(n));
             }
             Key::Enter => {
                 // autoindent: carry the current line's indentation over
-                let indent: String = leading_ws(self.buf.line(p.row)).chars().take(p.col).collect();
+                let indent: String = leading_ws(self.buf.line(p.row))
+                    .chars()
+                    .take(p.col)
+                    .collect();
                 self.cursor = self.ins(p, &format!("\n{indent}"));
             }
             Key::Backspace | Key::Ctrl('h') => {
@@ -2271,7 +2535,11 @@ impl Editor {
             Key::Left => self.cursor.col = p.col.saturating_sub(1),
             Key::Right => self.cursor.col = (p.col + 1).min(self.buf.line_len(p.row)),
             Key::Up | Key::Down => {
-                let row = if key == Key::Up { p.row.saturating_sub(1) } else { (p.row + 1).min(self.buf.last_row()) };
+                let row = if key == Key::Up {
+                    p.row.saturating_sub(1)
+                } else {
+                    (p.row + 1).min(self.buf.last_row())
+                };
                 self.cursor = Pos::new(row, p.col.min(self.buf.line_len(row)));
             }
             Key::Home => self.cursor.col = 0,
@@ -2300,7 +2568,11 @@ impl Editor {
                     }
                 } else {
                     let fwd = prefix == '/';
-                    let pat = if line.is_empty() { self.last_search.as_ref().map(|s| s.0.clone()) } else { Some(line) };
+                    let pat = if line.is_empty() {
+                        self.last_search.as_ref().map(|s| s.0.clone())
+                    } else {
+                        Some(line)
+                    };
                     if let Some(pat) = pat {
                         self.last_search = Some((pat, fwd));
                         if let Some(p) = self.search_from(self.cursor, fwd, 1) {
@@ -2318,7 +2590,12 @@ impl Editor {
             Key::Ctrl('w') => {
                 let t = self.cmdline.trim_end().len();
                 self.cmdline.truncate(t);
-                while self.cmdline.chars().last().is_some_and(|c| !c.is_whitespace() && c != '/') {
+                while self
+                    .cmdline
+                    .chars()
+                    .last()
+                    .is_some_and(|c| !c.is_whitespace() && c != '/')
+                {
                     self.cmdline.pop();
                 }
             }
@@ -2357,10 +2634,10 @@ impl Editor {
         };
         // compiled once per pattern, not once per frame
         let mut cache = self.regex_cache.borrow_mut();
-        if let Some((p, re)) = cache.as_ref() {
-            if p == pat {
-                return re.clone();
-            }
+        if let Some((p, re)) = cache.as_ref()
+            && p == pat
+        {
+            return re.clone();
         }
         let re = build_search_regex(pat);
         *cache = Some((pat.to_string(), re.clone()));
@@ -2377,14 +2654,31 @@ impl Editor {
     pub fn last_visual_lines(&self) -> Option<(usize, usize)> {
         match self.visual_before_cmd? {
             Range::Lines(a, b) => Some((a, b)),
-            Range::Chars(a, b) => Some((a.row, if b.col == 0 && b.row > a.row { b.row - 1 } else { b.row })),
+            Range::Chars(a, b) => Some((
+                a.row,
+                if b.col == 0 && b.row > a.row {
+                    b.row - 1
+                } else {
+                    b.row
+                },
+            )),
         }
     }
 
     /// `:[range]s/pat/rep/[flags]` over lines `a..=b`.
-    pub fn substitute(&mut self, a: usize, b: usize, pat: &str, rep: &str, flags: &str) -> Result<usize, String> {
+    pub fn substitute(
+        &mut self,
+        a: usize,
+        b: usize,
+        pat: &str,
+        rep: &str,
+        flags: &str,
+    ) -> Result<usize, String> {
         let pat = if pat.is_empty() {
-            self.last_search.as_ref().map(|s| s.0.clone()).ok_or("E35: No previous regular expression")?
+            self.last_search
+                .as_ref()
+                .map(|s| s.0.clone())
+                .ok_or("E35: No previous regular expression")?
         } else {
             pat.to_string()
         };
@@ -2392,7 +2686,9 @@ impl Editor {
         if flags.contains('i') || (!flags.contains('I') && !pat.chars().any(char::is_uppercase)) {
             re_src = format!("(?i){re_src}");
         }
-        let re = Regex::new(&re_src).or_else(|_| Regex::new(&regex::escape(&pat))).map_err(|e| e.to_string())?;
+        let re = Regex::new(&re_src)
+            .or_else(|_| Regex::new(&regex::escape(&pat)))
+            .map_err(|e| e.to_string())?;
         // vim replacement syntax -> regex crate syntax
         let mut repl = String::new();
         let mut chars = rep.chars().peekable();
@@ -2421,7 +2717,12 @@ impl Editor {
             if n == 0 {
                 continue;
             }
-            let new = if global { re.replace_all(&line, repl.as_str()) } else { re.replace(&line, repl.as_str()) }.into_owned();
+            let new = if global {
+                re.replace_all(&line, repl.as_str())
+            } else {
+                re.replace(&line, repl.as_str())
+            }
+            .into_owned();
             if !checkpointed {
                 self.checkpoint();
                 checkpointed = true;
@@ -2455,10 +2756,19 @@ impl Editor {
     pub fn find_from(&mut self, pat: String, from: Pos, fwd: bool, include_from: bool) -> bool {
         self.last_search = Some((pat.clone(), fwd));
         self.hlsearch = true;
-        let Some(re) = build_search_regex(&pat) else { return false };
+        let Some(re) = build_search_regex(&pat) else {
+            return false;
+        };
         let from = self.buf.clamp(from);
-        let here = include_from && match_cols(&re, self.buf.line(from.row)).iter().any(|m| m.0 == from.col);
-        let hit = if here { Some(from) } else { self.search_from(from, fwd, 1) };
+        let here = include_from
+            && match_cols(&re, self.buf.line(from.row))
+                .iter()
+                .any(|m| m.0 == from.col);
+        let hit = if here {
+            Some(from)
+        } else {
+            self.search_from(from, fwd, 1)
+        };
         match hit {
             Some(p) => {
                 self.set_cursor(p);
@@ -2475,7 +2785,9 @@ impl Editor {
         let p = self.cursor;
         let line = self.buf.line(p.row).to_string();
         let at = byte_of(&line, p.col);
-        let Some(caps) = re.captures_at(&line, at) else { return false };
+        let Some(caps) = re.captures_at(&line, at) else {
+            return false;
+        };
         let m = caps.get(0).expect("whole match");
         if m.start() != at {
             return false;
@@ -2597,8 +2909,20 @@ mod tests {
         let mut e = ed("alpha beta\n    gamma\ndelta\nepsilon zeta\neta\ntheta\niota");
         let mut c = Clip::default();
         let steps = [
-            "dd", "ohello<cr>world<esc>", "gg3J", "yyjp", "wcwX<esc>", ">>", "yyP", "jVjd", "x", "x",
-            "Aend<cr>  more<bs><bs>x<esc>", "ggOtop<esc>", "Gdgg", "ione<cr>two<esc>",
+            "dd",
+            "ohello<cr>world<esc>",
+            "gg3J",
+            "yyjp",
+            "wcwX<esc>",
+            ">>",
+            "yyP",
+            "jVjd",
+            "x",
+            "x",
+            "Aend<cr>  more<bs><bs>x<esc>",
+            "ggOtop<esc>",
+            "Gdgg",
+            "ione<cr>two<esc>",
         ];
         let mut states = vec![text(&e)];
         for s in steps {
@@ -2621,7 +2945,10 @@ mod tests {
         let mut e = ed("a\nb");
         let mut c = Clip::default();
         assert_eq!(keys(&mut e, &mut c, "gt"), vec![Effect::Host("gt", None)]);
-        assert_eq!(keys(&mut e, &mut c, "3gt"), vec![Effect::Host("gt", Some(3))]);
+        assert_eq!(
+            keys(&mut e, &mut c, "3gt"),
+            vec![Effect::Host("gt", Some(3))]
+        );
         assert_eq!(keys(&mut e, &mut c, "gT"), vec![Effect::Host("gT", None)]);
         assert_eq!(keys(&mut e, &mut c, "]s"), vec![Effect::Host("]s", None)]);
         assert_eq!(keys(&mut e, &mut c, "[s"), vec![Effect::Host("[s", None)]);
@@ -2653,13 +2980,19 @@ mod tests {
 
     #[test]
     fn undo_saves_only_touched_lines() {
-        let big: Vec<String> = (0..20_000).map(|i| format!("line number {i} with some text")).collect();
+        let big: Vec<String> = (0..20_000)
+            .map(|i| format!("line number {i} with some text"))
+            .collect();
         let mut e = Editor::new();
         e.load(big);
         let mut c = Clip::default();
         keys(&mut e, &mut c, "500Gx");
         keys(&mut e, &mut c, "Ahello world, typed one key at a time<esc>");
-        assert!(e.undo_bytes < 4096, "undo kept {} bytes for two small edits", e.undo_bytes);
+        assert!(
+            e.undo_bytes < 4096,
+            "undo kept {} bytes for two small edits",
+            e.undo_bytes
+        );
         keys(&mut e, &mut c, "uu");
         assert_eq!(e.buf.lines[499], "line number 499 with some text");
         assert!(!e.is_dirty());
@@ -2784,7 +3117,11 @@ mod tests {
         keys(&mut e, &mut c, "/beta<cr>");
         assert_eq!(e.cursor, Pos::new(0, 6));
         keys(&mut e, &mut c, "n");
-        assert_eq!(e.cursor, Pos::new(2, 0), "smartcase: lowercase pattern ignores case");
+        assert_eq!(
+            e.cursor,
+            Pos::new(2, 0),
+            "smartcase: lowercase pattern ignores case"
+        );
     }
 
     #[test]
@@ -2804,7 +3141,10 @@ mod tests {
         let mut e = ed("x");
         let mut c = Clip::default();
         assert_eq!(keys(&mut e, &mut c, ":w<cr>"), vec![Effect::Ex("w".into())]);
-        assert_eq!(keys(&mut e, &mut c, " ff"), vec![Effect::Leader("ff".into())]);
+        assert_eq!(
+            keys(&mut e, &mut c, " ff"),
+            vec![Effect::Leader("ff".into())]
+        );
     }
 
     #[test]
