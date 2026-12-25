@@ -76,6 +76,7 @@ fn main() {
             window.on_window_should_close(cx, move |window, cx| {
                 handle.update(cx, |this, cx| this.on_close_request(window, cx))
             });
+            window.activate_window();
             view
         })
         .detach();

@@ -334,6 +334,8 @@ pub struct Mencatat {
     /// A Nerd Font used for UI glyphs (falls back to text labels if absent).
     icon_font: Option<String>,
     overlay: Option<Overlay>,
+    /// Explicitly highlighted row in the floating `:` command suggestion picker.
+    cmd_suggest_idx: Option<usize>,
     // layout of the last frame, for mouse hit-testing and h-scroll
     rows: Vec<RowInfo>,
     char_w: f32,
@@ -440,32 +442,19 @@ impl Mencatat {
         let focus = cx.focus_handle();
         window.focus(&focus, cx);
         let theme = theme::find(&config.theme).unwrap_or_else(theme::default_theme);
-        let font_names: Vec<String> = cx
-            .text_system()
-            .all_font_names()
-            .into_iter()
-            .filter(|n| !n.starts_with(['.', '@']))
-            .collect();
-        let has = |name: &str| font_names.iter().any(|n| n.eq_ignore_ascii_case(name));
-        let font_family = std::iter::once(config.font_family.as_str())
-            .chain(PREFERRED_FONTS.iter().copied())
-            .find(|f| has(f))
-            .unwrap_or("Consolas")
-            .to_string();
+        let font_family = if config.font_family.trim().is_empty() {
+            "Consolas".to_string()
+        } else {
+            config.font_family.clone()
+        };
         let line_ending = if config.default_line_ending.eq_ignore_ascii_case("crlf") {
             LineEnding::Crlf
         } else {
             LineEnding::Lf
         };
-        let icon_font = [
-            "Lilex Nerd Font Mono",
-            "Symbols Nerd Font Mono",
-            "Symbols Nerd Font",
-        ]
-        .iter()
-        .find(|f| has(f))
-        .map(|f| f.to_string())
-        .or_else(|| font_names.iter().find(|n| n.contains("Nerd Font")).cloned());
+        let icon_font = font_family
+            .contains("Nerd Font")
+            .then(|| font_family.clone());
         let mut this = Self {
             doc_id: 1,
             ed: Editor::new(),
@@ -487,9 +476,10 @@ impl Mencatat {
             config,
             theme,
             font_family,
-            font_names,
+            font_names: Vec::new(),
             icon_font,
             overlay: None,
+            cmd_suggest_idx: None,
             rows: Vec::new(),
             char_w: 8.0,
             line_h: 20.0,
@@ -497,35 +487,100 @@ impl Mencatat {
             scroll_accum: 0.0,
             title: String::new(),
         };
-        if this.font_family != this.config.font_family {
-            this.ed.info(format!(
-                "font \"{}\" not found, using {}",
-                this.config.font_family, this.font_family
-            ));
-        }
-        // reopen the tabs from last time, then the file we were launched with
+        // Defer full DirectWrite font enumeration until after the first frame paints
+        // so cold launch feels instant.
+        cx.spawn(async move |this, cx| {
+            this.update(cx, |this, cx| {
+                this.ensure_fonts_loaded(cx);
+                cx.notify();
+            })
+            .ok();
+        })
+        .detach();
+
+        // Check saved session paths off the UI thread so WSL files never stall startup.
         let session = std::mem::take(&mut this.config.session);
-        let mut session_active = None;
-        for (i, tab) in session.iter().enumerate() {
-            let path = PathBuf::from(&tab.path);
-            if !path.is_file() {
-                continue;
-            }
-            this.open_in_tab(path, cx);
-            this.restore_cursor = Some((tab.row, tab.col));
-            if i == this.config.session_active {
-                session_active = Some(this.active);
-            }
+        let saved_active = this.config.session_active;
+        if let Some(path) = file {
+            this.open_in_tab(expand_path(&path.to_string_lossy(), None), cx);
         }
-        match file {
-            Some(path) => this.open_in_tab(expand_path(&path.to_string_lossy(), None), cx),
-            None => {
-                if let Some(i) = session_active {
-                    this.switch_tab(i);
+        if !session.is_empty() {
+            let check = cx.background_executor().spawn(async move {
+                let mut valid = Vec::new();
+                let mut active = None;
+                for (i, tab) in session.into_iter().enumerate() {
+                    let path = PathBuf::from(&tab.path);
+                    if path.is_file() {
+                        if i == saved_active {
+                            active = Some(valid.len());
+                        }
+                        valid.push((path, tab.row, tab.col));
+                    }
                 }
-            }
+                (valid, active)
+            });
+            cx.spawn(async move |this, cx| {
+                let (valid, active) = check.await;
+                if valid.is_empty() {
+                    return;
+                }
+                this.update(cx, |this, cx| {
+                    let had_cli_file = this.file.is_some();
+                    let mut active_tab = None;
+                    for (idx, (path, row, col)) in valid.into_iter().enumerate() {
+                        this.open_in_tab(path, cx);
+                        this.restore_cursor = Some((row, col));
+                        if active == Some(idx) {
+                            active_tab = Some(this.active);
+                        }
+                    }
+                    if !had_cli_file && let Some(i) = active_tab {
+                        this.switch_tab(i);
+                    }
+                    cx.notify();
+                })
+                .ok();
+            })
+            .detach();
         }
         this
+    }
+
+    fn ensure_fonts_loaded(&mut self, cx: &App) {
+        if !self.font_names.is_empty() {
+            return;
+        }
+        let font_names: Vec<String> = cx
+            .text_system()
+            .all_font_names()
+            .into_iter()
+            .filter(|n| !n.starts_with(['.', '@']))
+            .collect();
+        let has = |name: &str| font_names.iter().any(|n| n.eq_ignore_ascii_case(name));
+        let resolved = std::iter::once(self.config.font_family.as_str())
+            .chain(PREFERRED_FONTS.iter().copied())
+            .find(|f| has(f))
+            .unwrap_or("Consolas")
+            .to_string();
+        if resolved != self.font_family {
+            self.font_family = resolved;
+            if self.font_family != self.config.font_family {
+                self.ed.info(format!(
+                    "font \"{}\" not found, using {}",
+                    self.config.font_family, self.font_family
+                ));
+            }
+        }
+        self.icon_font = [
+            "Lilex Nerd Font Mono",
+            "Symbols Nerd Font Mono",
+            "Symbols Nerd Font",
+        ]
+        .iter()
+        .find(|f| has(f))
+        .map(|f| f.to_string())
+        .or_else(|| font_names.iter().find(|n| n.contains("Nerd Font")).cloned());
+        self.font_names = font_names;
     }
 
     // -- tabs -------------------------------------------------------------------
@@ -846,15 +901,6 @@ impl Mencatat {
         let name = path.display().to_string();
         self.ed.load(Vec::new());
         self.h_scroll = 0;
-        if !path.exists() {
-            self.file = Some(path);
-            self.encoding = Encoding::Utf8;
-            self.line_ending = self.default_ending();
-            self.trailing_newline = true;
-            self.loading = false;
-            self.ed.info(format!("\"{name}\" [New]"));
-            return;
-        }
         self.file = Some(path.clone());
         self.loading = true;
         self.ed.info(format!("loading \"{name}\""));
@@ -924,6 +970,12 @@ impl Mencatat {
                     doc.trailing_newline = loaded.trailing_newline;
                     self.config.push_recent(&name);
                     self.config.save();
+                }
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+                    doc.encoding = Encoding::Utf8;
+                    doc.line_ending = self.default_ending();
+                    doc.trailing_newline = true;
+                    doc.ed.info(format!("\"{name}\" [New]"));
                 }
                 Err(e) => doc.ed.error(format!("E484: Can't open file {name}: {e}")),
             }
@@ -1758,10 +1810,10 @@ impl Mencatat {
             Key::Esc | Key::Char('q') | Key::Ctrl('c') => {
                 self.overlay = None;
             }
-            Key::Down | Key::Char('j') | Key::Ctrl('n') => {
+            Key::Down | Key::Char('j') | Key::Ctrl('n') | Key::Ctrl('j') | Key::Tab => {
                 *sel = (current + 1) % count;
             }
-            Key::Up | Key::Char('k') | Key::Ctrl('p') => {
+            Key::Up | Key::Char('k') | Key::Ctrl('p') | Key::Ctrl('k') => {
                 *sel = (current + count - 1) % count;
             }
             Key::Enter | Key::Char(' ') | Key::Right | Key::Char('l') => {
@@ -1777,7 +1829,10 @@ impl Mencatat {
     fn activate_setting(&mut self, index: usize, forward: bool, cx: &mut Context<Self>) {
         match index {
             0 => self.open_picker(PickerKind::Theme),
-            1 => self.open_picker(PickerKind::Font),
+            1 => {
+                self.ensure_fonts_loaded(cx);
+                self.open_picker(PickerKind::Font);
+            }
             2 => {
                 let step = if forward { 1.0 } else { -1.0 };
                 self.config.font_size = (self.config.font_size + step).clamp(8.0, 48.0);
@@ -1895,7 +1950,12 @@ impl Mencatat {
             self.overlay,
             Some(Overlay::Picker(_) | Overlay::Settings(_) | Overlay::Help)
         ) {
-            let Some(key) = Self::to_key(ks) else { return };
+            let Some(mut key) = Self::to_key(ks) else {
+                return;
+            };
+            if matches!(key, Key::Tab) && m.shift {
+                key = Key::Up;
+            }
             match &self.overlay {
                 Some(Overlay::Picker(_)) => self.picker_key(key, cx),
                 Some(Overlay::Settings(_)) => self.settings_key(key, cx),
@@ -2002,16 +2062,72 @@ impl Mencatat {
             return;
         }
 
-        if self.ed.mode == Mode::Command && self.ed.cmd_prefix == ':' && matches!(key, Key::Tab) {
-            if let Some(&(name, _, takes_arg)) = ex::suggest(&self.ed.cmdline, 1).first() {
-                self.ed.cmdline = if takes_arg {
-                    format!("{name} ")
-                } else {
-                    name.to_string()
-                };
+        if self.ed.mode == Mode::Command && self.ed.cmd_prefix == ':' {
+            let items = ex::suggest(&self.ed.cmdline, 8);
+            if !items.is_empty() {
+                let len = items.len();
+                match key {
+                    Key::Ctrl('n') | Key::Ctrl('j') => {
+                        let next = match self.cmd_suggest_idx {
+                            None => usize::from(len > 1),
+                            Some(i) => (i + 1) % len,
+                        };
+                        self.cmd_suggest_idx = Some(next);
+                        cx.notify();
+                        return;
+                    }
+                    Key::Ctrl('p') | Key::Ctrl('k') => {
+                        let prev = match self.cmd_suggest_idx {
+                            None | Some(0) => len - 1,
+                            Some(i) => i.min(len) - 1,
+                        };
+                        self.cmd_suggest_idx = Some(prev);
+                        cx.notify();
+                        return;
+                    }
+                    Key::Tab if m.shift => {
+                        let prev = match self.cmd_suggest_idx {
+                            None | Some(0) => len - 1,
+                            Some(i) => i.min(len) - 1,
+                        };
+                        self.cmd_suggest_idx = Some(prev);
+                        cx.notify();
+                        return;
+                    }
+                    Key::Tab => {
+                        let idx = self.cmd_suggest_idx.take().unwrap_or(0).min(len - 1);
+                        let (name, _, takes_arg) = items[idx];
+                        self.ed.cmdline = if takes_arg {
+                            format!("{name} ")
+                        } else {
+                            name.to_string()
+                        };
+                        cx.notify();
+                        return;
+                    }
+                    Key::Enter if self.cmd_suggest_idx.is_some() => {
+                        let idx = self.cmd_suggest_idx.take().unwrap_or(0).min(len - 1);
+                        let (name, _, takes_arg) = items[idx];
+                        if takes_arg {
+                            self.ed.cmdline = format!("{name} ");
+                        } else {
+                            self.ed.mode = Mode::Normal;
+                            self.ed.cmdline.clear();
+                            match ex::run(&mut self.ed, name) {
+                                Err(msg) => self.ed.error(msg),
+                                Ok(cmd) => self.run_ex(cmd, window, cx),
+                            }
+                        }
+                        cx.notify();
+                        return;
+                    }
+                    _ => self.cmd_suggest_idx = None,
+                }
+            } else {
+                self.cmd_suggest_idx = None;
             }
-            cx.notify();
-            return;
+        } else {
+            self.cmd_suggest_idx = None;
         }
 
         let effects = self.ed.handle_key(key, &mut Clip(cx));
@@ -2028,7 +2144,10 @@ impl Mencatat {
                 "e" | "ff" => self.prompt_open(window, cx),
                 "fr" => self.open_picker(PickerKind::Recent),
                 "ft" => self.open_picker(PickerKind::Theme),
-                "fo" => self.open_picker(PickerKind::Font),
+                "fo" => {
+                    self.ensure_fonts_loaded(cx);
+                    self.open_picker(PickerKind::Font);
+                }
                 "fk" => self.overlay = Some(Overlay::Help),
                 "uw" => self.toggle_wrap(),
                 "us" => self.set_spell(!self.config.spell),
@@ -2143,14 +2262,20 @@ impl Mencatat {
                     THEMES.iter().map(|t| t.name).collect::<Vec<_>>().join(", ")
                 )),
             },
-            ExCmd::Font(None) => self.open_picker(PickerKind::Font),
-            ExCmd::Font(Some(name)) => match self.resolve_font(&name) {
-                Some(f) => {
-                    self.ed.info(format!("font: {f}"));
-                    self.set_font(f, true);
+            ExCmd::Font(None) => {
+                self.ensure_fonts_loaded(cx);
+                self.open_picker(PickerKind::Font);
+            }
+            ExCmd::Font(Some(name)) => {
+                self.ensure_fonts_loaded(cx);
+                match self.resolve_font(&name) {
+                    Some(f) => {
+                        self.ed.info(format!("font: {f}"));
+                        self.set_font(f, true);
+                    }
+                    None => self.ed.error(format!("E596: Invalid font: {name}")),
                 }
-                None => self.ed.error(format!("E596: Invalid font: {name}")),
-            },
+            }
             ExCmd::FontSize(s) => match s.trim().parse::<f32>() {
                 Ok(v) if (6.0..=72.0).contains(&v) => {
                     self.config.font_size = v;
@@ -3351,10 +3476,16 @@ impl Mencatat {
         }
         let t = self.theme;
         let box_w = (width - 24.0).clamp(240.0, 480.0);
+        let selected = self
+            .cmd_suggest_idx
+            .unwrap_or(0)
+            .min(items.len().saturating_sub(1));
+        let explicit = self.cmd_suggest_idx.is_some();
         let rows = items
             .into_iter()
             .enumerate()
             .map(|(i, (name, desc, takes_arg))| {
+                let active = i == selected;
                 div()
                     .flex()
                     .flex_row()
@@ -3364,12 +3495,13 @@ impl Mencatat {
                     .py(px(2.0))
                     .rounded(px(3.0))
                     .cursor_pointer()
-                    .when(i == 0, |d| d.bg(t.sel()))
+                    .when(active, |d| d.bg(t.sel()))
                     .hover(|s| s.bg(c(t.status_mid)))
                     .on_mouse_down(
                         MouseButton::Left,
                         cx.listener(move |this, _: &MouseDownEvent, window, cx| {
                             cx.stop_propagation();
+                            this.cmd_suggest_idx = None;
                             if takes_arg {
                                 this.ed.cmdline = format!("{name} ");
                             } else {
@@ -3387,7 +3519,7 @@ impl Mencatat {
                         div()
                             .w(px(130.0))
                             .flex_none()
-                            .text_color(c(if i == 0 { t.fg } else { t.gutter_active }))
+                            .text_color(c(if active { t.fg } else { t.gutter_active }))
                             .child(format!(":{name}")),
                     )
                     .child(
@@ -3399,8 +3531,12 @@ impl Mencatat {
                             .text_color(c(t.muted))
                             .child(desc),
                     )
-                    .when(i == 0, |d| {
-                        d.child(div().flex_none().text_color(c(t.muted)).child("Tab"))
+                    .when(active, |d| {
+                        d.child(div().flex_none().text_color(c(t.muted)).child(if explicit {
+                            "Enter"
+                        } else {
+                            "Tab"
+                        }))
                     })
             });
         Some(

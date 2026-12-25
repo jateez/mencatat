@@ -6,7 +6,9 @@ name: Release
 #   publishes the final GitHub Release.
 on:
   push:
-    tags: ["v*.*.*"]
+    tags:
+      - "v*.*.*"
+      - "!*-*"
   workflow_dispatch:
 
 permissions:
