@@ -1,18 +1,19 @@
 name: Release
 
-# - Manual run (`workflow_dispatch`): runs tests, builds the release exe +
-#   installer, and publishes/updates a pre-release (`v<version>-rc`).
-# - Push a version tag `v*.*.*` on `main`: verifies it matches Cargo.toml and
-#   publishes the final GitHub Release.
+# - Push code changes to `release` (or manual `workflow_dispatch`): runs tests,
+#   builds the release exe + installer, and publishes/updates `v<version>-rc`.
+# - Push a version tag `v*.*.*` on `main`: verifies the tag is on `main` and
+#   matches Cargo.toml, then publishes the final GitHub Release.
 on:
   push:
+    branches: [release]
     tags:
       - "v*.*.*"
       - "!*-*"
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: release-${{ github.ref }}
@@ -23,10 +24,50 @@ env:
   CARGO_TERM_COLOR: always
 
 jobs:
+  gate:
+    name: Check release eligibility
+    runs-on: ubuntu-latest
+    outputs:
+      run: ${{ steps.check.outputs.run }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: Decide whether to build
+        id: check
+        run: |
+          if [ "$GITHUB_REF_TYPE" = "tag" ]; then
+            git merge-base --is-ancestor "$GITHUB_SHA" origin/main || {
+              echo "::error::Release tag $GITHUB_REF_NAME must point to a commit on main."
+              exit 1
+            }
+            echo "run=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if [ "$GITHUB_EVENT_NAME" = "workflow_dispatch" ]; then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          before="${{ github.event.before }}"
+          if [ -z "$before" ] || [ "$before" = "0000000000000000000000000000000000000000" ]; then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if git diff --name-only "$before" "$GITHUB_SHA" | grep -qvE '(^docs/|\.md$|^LICENSE$|^\.gitignore$)'; then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "Docs-only change on release branch; skipping build."
+            echo "run=false" >> "$GITHUB_OUTPUT"
+          fi
+
   build:
     name: Build and publish
+    needs: gate
+    if: needs.gate.outputs.run == 'true'
     runs-on: windows-latest
     timeout-minutes: 60
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
@@ -95,7 +136,6 @@ jobs:
             SHA256SUMS.txt
 
       - name: Publish GitHub Release
-        if: github.event_name == 'push'
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
@@ -111,5 +151,5 @@ jobs:
               gh release create $tag dist/mencatat.exe mencatat-windows-x64.zip mencatat-windows-x64-setup.exe SHA256SUMS.txt --title $title --target "${{ github.sha }}" --prerelease --generate-notes
             }
           } else {
-            gh release create $tag dist/mencatat.exe mencatat-windows-x64.zip mencatat-windows-x64-setup.exe SHA256SUMS.txt --title $title --generate-notes
+            gh release create $tag dist/mencatat.exe mencatat-windows-x64.zip mencatat-windows-x64-setup.exe SHA256SUMS.txt --title $title --generate-notes --verify-tag --latest
           }

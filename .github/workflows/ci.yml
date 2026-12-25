@@ -1,11 +1,24 @@
-# Manual CI (workflow_dispatch) so routine branch pushes never consume
-# monthly GitHub Actions quota.
+# Automatic CI on `release` and `main` (code changes only) plus manual dispatch.
 name: CI
 
 on:
+  push:
+    branches: [release, main]
+    paths-ignore:
+      - "**/*.md"
+      - "docs/**"
+      - "LICENSE"
+      - ".gitignore"
+  pull_request:
+    branches: [release, main]
+    paths-ignore:
+      - "**/*.md"
+      - "docs/**"
+      - "LICENSE"
+      - ".gitignore"
   workflow_dispatch:
 
-# a newer push cancels the run it replaces (saves Windows minutes)
+# A newer push cancels the run it replaces.
 concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
@@ -19,6 +32,20 @@ env:
   CARGO_TERM_COLOR: always
 
 jobs:
+  source-branch:
+    name: Only release goes into main
+    if: github.event_name == 'pull_request' && github.base_ref == 'main'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check the source branch
+        env:
+          SOURCE: ${{ github.head_ref }}
+        run: |
+          if [ "$SOURCE" != "release" ]; then
+            echo "::error::Open this pull request against release. Only release is merged into main."
+            exit 1
+          fi
+
   fmt:
     name: Format
     runs-on: ubuntu-latest
