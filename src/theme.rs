@@ -60,6 +60,32 @@ impl Theme {
             inset: false,
         }]
     }
+
+    /// Semantic foreground colour for a syntax token, harmonised with the active theme.
+    pub fn syntax_color(&self, token: crate::syntax::Token) -> u32 {
+        use crate::syntax::Token;
+        match token {
+            Token::Keyword => self.visual,
+            Token::Key => self.command,
+            Token::String | Token::Added => self.insert,
+            Token::Number => {
+                if self.gutter_active == self.fg {
+                    if self.dark { 0xc084fc } else { 0x7c3aed }
+                } else {
+                    self.gutter_active
+                }
+            }
+            Token::Comment => self.muted,
+            Token::Type => {
+                if self.normal == self.fg {
+                    if self.dark { 0x38bdf8 } else { 0x0284c7 }
+                } else {
+                    self.normal
+                }
+            }
+            Token::Removed => self.error,
+        }
+    }
 }
 
 pub const THEMES: &[Theme] = &[

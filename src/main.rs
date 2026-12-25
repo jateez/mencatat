@@ -8,6 +8,7 @@ mod document;
 mod ex;
 mod print;
 mod spell;
+mod syntax;
 mod theme;
 mod vim;
 mod wsl;

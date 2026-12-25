@@ -81,6 +81,7 @@ pub const LEADER_MAPS: &[(&str, &str)] = &[
     ("fr", "recent files"),
     ("ft", "theme picker"),
     ("fo", "font picker"),
+    ("fl", "file type / syntax"),
     ("fk", "keymap help"),
     ("uw", "toggle word wrap"),
     ("us", "toggle spell check"),

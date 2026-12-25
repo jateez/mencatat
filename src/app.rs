@@ -18,6 +18,7 @@ use crate::document::{self, Encoding, LineEnding};
 use crate::ex::{self, ExCmd};
 use crate::print;
 use crate::spell::Speller;
+use crate::syntax::{self, Language, Token};
 use crate::theme::{self, THEMES, Theme, c};
 use crate::vim::{Editor, Effect, Host, Key, LEADER_MAPS, Mode, Range, match_cols};
 
@@ -54,6 +55,7 @@ mod icons {
     pub const LOADING: &str = "\u{f110}"; // nf-fa-spinner
     pub const CLOSE: &str = "\u{f00d}"; // nf-fa-close
     pub const SETTINGS: &str = "\u{f013}"; // nf-fa-cog
+    pub const SYNTAX: &str = "\u{f121}"; // nf-fa-code
 }
 
 struct Clip<'a>(&'a mut App);
@@ -71,6 +73,7 @@ impl Host for Clip<'_> {
 enum PickerKind {
     Theme,
     Font,
+    Syntax,
     Recent,
     /// `z=`: suggestions for the misspelled word in `Mencatat::spell_target`.
     Spell,
@@ -222,6 +225,8 @@ struct Doc {
     encoding: Encoding,
     line_ending: LineEnding,
     trailing_newline: bool,
+    syntax: Language,
+    syntax_manual: bool,
     h_scroll: usize,
     loading: bool,
     restore_cursor: Option<(usize, usize)>,
@@ -314,6 +319,8 @@ pub struct Mencatat {
     encoding: Encoding,
     line_ending: LineEnding,
     trailing_newline: bool,
+    syntax: Language,
+    syntax_manual: bool,
     h_scroll: usize,
     loading: bool,
     restore_cursor: Option<(usize, usize)>,
@@ -429,7 +436,13 @@ enum Hl {
     Sel,
     Search,
     Cursor,
-    Spell,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+struct CellStyle {
+    hl: Hl,
+    syntax: Option<Token>,
+    spell: bool,
 }
 
 impl Mencatat {
@@ -462,6 +475,8 @@ impl Mencatat {
             encoding: Encoding::Utf8,
             line_ending,
             trailing_newline: true,
+            syntax: Language::Plain,
+            syntax_manual: false,
             h_scroll: 0,
             loading: false,
             restore_cursor: None,
@@ -594,6 +609,8 @@ impl Mencatat {
             encoding: Encoding::Utf8,
             line_ending: self.default_ending(),
             trailing_newline: true,
+            syntax: Language::Plain,
+            syntax_manual: false,
             h_scroll: 0,
             loading: false,
             restore_cursor: None,
@@ -609,6 +626,8 @@ impl Mencatat {
             encoding: self.encoding,
             line_ending: self.line_ending,
             trailing_newline: self.trailing_newline,
+            syntax: self.syntax,
+            syntax_manual: self.syntax_manual,
             h_scroll: self.h_scroll,
             loading: self.loading,
             restore_cursor: self.restore_cursor.take(),
@@ -622,6 +641,8 @@ impl Mencatat {
         self.encoding = d.encoding;
         self.line_ending = d.line_ending;
         self.trailing_newline = d.trailing_newline;
+        self.syntax = d.syntax;
+        self.syntax_manual = d.syntax_manual;
         self.h_scroll = d.h_scroll;
         self.loading = d.loading;
         self.restore_cursor = d.restore_cursor;
@@ -901,6 +922,8 @@ impl Mencatat {
         let name = path.display().to_string();
         self.ed.load(Vec::new());
         self.h_scroll = 0;
+        self.syntax = Language::from_path(&path);
+        self.syntax_manual = false;
         self.file = Some(path.clone());
         self.loading = true;
         self.ed.info(format!("loading \"{name}\""));
@@ -998,6 +1021,8 @@ impl Mencatat {
         self.encoding = Encoding::Utf8;
         self.line_ending = self.default_ending();
         self.trailing_newline = true;
+        self.syntax = Language::Plain;
+        self.syntax_manual = false;
     }
 
     fn write(
@@ -1032,6 +1057,9 @@ impl Mencatat {
                 ));
                 self.config.push_recent(&name);
                 self.config.save();
+                if !self.syntax_manual {
+                    self.syntax = Language::from_path(&path);
+                }
                 self.file = Some(path);
                 match then {
                     Then::Stay => {}
@@ -1190,6 +1218,18 @@ impl Mencatat {
                         if ok {
                             // changing the format is a modification, like vim
                             self.ed.saved_version = self.ed.saved_version.wrapping_sub(1);
+                        }
+                    } else if let Some(v) = opt
+                        .strip_prefix("ft=")
+                        .or_else(|| opt.strip_prefix("filetype="))
+                        .or_else(|| opt.strip_prefix("syntax="))
+                    {
+                        match Language::parse(v) {
+                            Some(lang) => {
+                                self.syntax = lang;
+                                self.syntax_manual = true;
+                            }
+                            None => ok = false,
                         }
                     } else {
                         ok = false;
@@ -1659,6 +1699,13 @@ impl Mencatat {
                 items.extend(self.font_names.iter().filter(|n| !mono(n)).cloned());
                 (items, self.font_family.clone())
             }
+            PickerKind::Syntax => (
+                Language::ALL
+                    .iter()
+                    .map(|l| l.label().to_string())
+                    .collect(),
+                self.syntax.label().to_string(),
+            ),
             PickerKind::Recent => {
                 if self.config.recent_files.is_empty() {
                     self.ed.info("no recent files yet");
@@ -1685,6 +1732,11 @@ impl Mencatat {
                 }
             }
             PickerKind::Font => self.set_font(cur, false),
+            PickerKind::Syntax => {
+                if let Some(lang) = Language::parse(&cur) {
+                    self.syntax = lang;
+                }
+            }
             PickerKind::Recent | PickerKind::Spell => {}
         }
     }
@@ -1700,6 +1752,11 @@ impl Mencatat {
                 }
             }
             PickerKind::Font => self.set_font(p.original, false),
+            PickerKind::Syntax => {
+                if let Some(lang) = Language::parse(&p.original) {
+                    self.syntax = lang;
+                }
+            }
             PickerKind::Recent | PickerKind::Spell => {}
         }
     }
@@ -1721,6 +1778,13 @@ impl Mencatat {
             PickerKind::Font => {
                 self.set_font(cur.clone(), true);
                 self.ed.info(format!("font: {cur}"));
+            }
+            PickerKind::Syntax => {
+                if let Some(lang) = Language::parse(&cur) {
+                    self.syntax = lang;
+                    self.syntax_manual = true;
+                    self.ed.info(format!("syntax: {}", lang.label()));
+                }
             }
             PickerKind::Recent => self.open_in_tab(PathBuf::from(cur), cx),
             PickerKind::Spell => {
@@ -1791,6 +1855,7 @@ impl Mencatat {
             ("Theme", self.theme.name.to_string()),
             ("Font", self.font_family.clone()),
             ("Font size", format!("{} px", self.config.font_size)),
+            ("File type / Syntax", self.syntax.label().to_string()),
             ("Word wrap (Alt-Z)", on_off(self.config.wrap)),
             ("Line numbers", on_off(self.config.number)),
             ("Relative line numbers", on_off(self.config.relative_number)),
@@ -1838,18 +1903,19 @@ impl Mencatat {
                 self.config.font_size = (self.config.font_size + step).clamp(8.0, 48.0);
                 self.config.save();
             }
-            3 => self.toggle_wrap(),
-            4 => {
+            3 => self.open_picker(PickerKind::Syntax),
+            4 => self.toggle_wrap(),
+            5 => {
                 self.config.number = !self.config.number;
                 self.config.save();
             }
-            5 => {
+            6 => {
                 self.config.relative_number = !self.config.relative_number;
                 self.config.save();
             }
-            6 => self.set_spell(!self.config.spell),
-            7 => self.overlay = Some(Overlay::Help),
-            8 => {
+            7 => self.set_spell(!self.config.spell),
+            8 => self.overlay = Some(Overlay::Help),
+            9 => {
                 self.overlay = None;
                 self.open_config_file(cx);
             }
@@ -2026,6 +2092,10 @@ impl Mencatat {
                     self.prompt_open(window, cx);
                     true
                 }
+                "l" if m.shift => {
+                    self.open_picker(PickerKind::Syntax);
+                    true
+                }
                 "=" | "+" => {
                     self.zoom(10);
                     true
@@ -2148,6 +2218,7 @@ impl Mencatat {
                     self.ensure_fonts_loaded(cx);
                     self.open_picker(PickerKind::Font);
                 }
+                "fl" => self.open_picker(PickerKind::Syntax),
                 "fk" => self.overlay = Some(Overlay::Help),
                 "uw" => self.toggle_wrap(),
                 "us" => self.set_spell(!self.config.spell),
@@ -2283,6 +2354,17 @@ impl Mencatat {
                 }
                 _ => self.ed.info(format!("fontsize={}", self.config.font_size)),
             },
+            ExCmd::Syntax(None) => self.open_picker(PickerKind::Syntax),
+            ExCmd::Syntax(Some(name)) => match Language::parse(&name) {
+                Some(lang) => {
+                    self.syntax = lang;
+                    self.syntax_manual = true;
+                    self.ed.info(format!("syntax: {}", lang.label()));
+                }
+                None => self.ed.error(format!(
+                    "unknown file type '{name}' (try json, sql, md, yaml, toml, xml, sh, rs, js, py, go, java, php, dockerfile, nginx, css, ini, diff, plain)"
+                )),
+            },
             ExCmd::Help => self.overlay = Some(Overlay::Help),
             ExCmd::Settings => self.overlay = Some(Overlay::Settings(0)),
             ExCmd::ConfigFile => self.open_config_file(cx),
@@ -2387,6 +2469,7 @@ impl Mencatat {
         &self,
         info: &RowInfo,
         chars: &[char],
+        tokens: &[(usize, usize, Token)],
         matches: &[(usize, usize)],
         spell: &[(usize, usize)],
         sel: Option<Range>,
@@ -2414,15 +2497,19 @@ impl Mencatat {
         };
 
         let mut text = String::new();
-        let mut spans: Vec<(usize, usize, Hl)> = Vec::new();
+        let mut spans: Vec<(usize, usize, CellStyle)> = Vec::new();
         let mut cells = base_cells;
         let mut cursor_cell = None;
-        let mut push = |text: &mut String, piece: &str, hl: Hl| {
+        let mut tok_idx = 0usize;
+        while tok_idx < tokens.len() && tokens[tok_idx].1 <= info.start {
+            tok_idx += 1;
+        }
+        let mut push = |text: &mut String, piece: &str, style: CellStyle| {
             let s = text.len();
             text.push_str(piece);
             match spans.last_mut() {
-                Some(last) if last.2 == hl && last.1 == s => last.1 = text.len(),
-                _ => spans.push((s, text.len(), hl)),
+                Some(last) if last.2 == style && last.1 == s => last.1 = text.len(),
+                _ => spans.push((s, text.len(), style)),
             }
         };
         for (col, &ch) in chars.iter().enumerate().take(info.end).skip(info.start) {
@@ -2431,16 +2518,30 @@ impl Mencatat {
             if is_cursor {
                 cursor_cell = Some(cells);
             }
+            while tok_idx < tokens.len() && tokens[tok_idx].1 <= col {
+                tok_idx += 1;
+            }
+            let syn = tokens
+                .get(tok_idx)
+                .and_then(|&(s, e, tok)| (col >= s && col < e).then_some(tok));
             let hl = if is_cursor && show_block {
                 Hl::Cursor
             } else if selected(col) {
                 Hl::Sel
             } else if matches.iter().any(|&(s, e)| col >= s && col < e) {
                 Hl::Search
-            } else if spell.iter().any(|&(s, e)| col >= s && col < e) {
-                Hl::Spell
             } else {
                 Hl::None
+            };
+            let is_spell = hl == Hl::None && spell.iter().any(|&(s, e)| col >= s && col < e);
+            let style = CellStyle {
+                hl,
+                syntax: if matches!(hl, Hl::Cursor | Hl::Search) {
+                    None
+                } else {
+                    syn
+                },
+                spell: is_spell,
             };
             let piece: String = if ch == '\t' {
                 " ".repeat(w)
@@ -2449,51 +2550,67 @@ impl Mencatat {
             } else {
                 ch.to_string()
             };
-            push(&mut text, &piece, hl);
+            push(&mut text, &piece, style);
             cells += w;
         }
         // cursor past end of line / empty selected line
         if last_chunk && is_cursor_line && cur.col >= info.end {
             cursor_cell = Some(cells);
             if show_block {
-                push(&mut text, " ", Hl::Cursor);
+                push(
+                    &mut text,
+                    " ",
+                    CellStyle {
+                        hl: Hl::Cursor,
+                        syntax: None,
+                        spell: false,
+                    },
+                );
             }
         } else if last_chunk
             && selected(chars.len())
             && (chars.is_empty() || matches!(sel, Some(Range::Lines(..))))
         {
-            push(&mut text, " ", Hl::Sel);
+            push(
+                &mut text,
+                " ",
+                CellStyle {
+                    hl: Hl::Sel,
+                    syntax: None,
+                    spell: false,
+                },
+            );
         }
 
         let highlights: Vec<(StdRange<usize>, HighlightStyle)> = spans
             .into_iter()
-            .filter(|s| s.2 != Hl::None)
-            .map(|(s, e, hl)| {
-                let style = match hl {
-                    Hl::Cursor => HighlightStyle {
-                        color: Some(c(t.cursor_text)),
-                        background_color: Some(c(t.cursor)),
-                        ..Default::default()
-                    },
-                    Hl::Sel => HighlightStyle {
-                        background_color: Some(t.sel()),
-                        ..Default::default()
-                    },
-                    Hl::Search => HighlightStyle {
-                        color: Some(c(t.search_fg)),
-                        background_color: Some(c(t.search_bg)),
-                        ..Default::default()
-                    },
-                    Hl::Spell => HighlightStyle {
-                        underline: Some(UnderlineStyle {
-                            thickness: px(1.0),
-                            color: Some(c(t.error)),
-                            wavy: true,
-                        }),
-                        ..Default::default()
-                    },
-                    Hl::None => HighlightStyle::default(),
-                };
+            .filter(|s| s.2.hl != Hl::None || s.2.syntax.is_some() || s.2.spell)
+            .map(|(s, e, cs)| {
+                let mut style = HighlightStyle::default();
+                if let Some(tok) = cs.syntax {
+                    style.color = Some(c(t.syntax_color(tok)));
+                }
+                match cs.hl {
+                    Hl::Cursor => {
+                        style.color = Some(c(t.cursor_text));
+                        style.background_color = Some(c(t.cursor));
+                    }
+                    Hl::Sel => {
+                        style.background_color = Some(t.sel());
+                    }
+                    Hl::Search => {
+                        style.color = Some(c(t.search_fg));
+                        style.background_color = Some(c(t.search_bg));
+                    }
+                    Hl::None => {}
+                }
+                if cs.spell {
+                    style.underline = Some(UnderlineStyle {
+                        thickness: px(1.0),
+                        color: Some(c(t.error)),
+                        wavy: true,
+                    });
+                }
                 (s..e, style)
             })
             .collect();
@@ -2856,6 +2973,24 @@ impl Mencatat {
                 )
             })
             .child(
+                self.chip(icons::SYNTAX, "", self.syntax.label())
+                    .cursor_pointer()
+                    .text_color(c(if self.syntax == Language::Plain {
+                        t.muted
+                    } else {
+                        t.fg
+                    }))
+                    .hover(|s| s.bg(c(t.status_mid)).text_color(c(t.fg)))
+                    .on_mouse_down(
+                        MouseButton::Left,
+                        cx.listener(|this, _: &MouseDownEvent, _, cx| {
+                            cx.stop_propagation();
+                            this.open_picker(PickerKind::Syntax);
+                            cx.notify();
+                        }),
+                    ),
+            )
+            .child(
                 self.chip(icons::THEME, "", t.name)
                     .cursor_pointer()
                     .text_color(c(t.muted))
@@ -3197,6 +3332,7 @@ impl Mencatat {
                 let (icon, title) = match p.kind {
                     PickerKind::Theme => (icons::THEME, "Theme"),
                     PickerKind::Font => (icons::FONT, "Font"),
+                    PickerKind::Syntax => (icons::SYNTAX, "File Type / Syntax"),
                     PickerKind::Recent => (icons::RECENT, "Recent"),
                     PickerKind::Spell => (icons::SPELL, "Spelling"),
                 };
@@ -3665,14 +3801,17 @@ impl Render for Mencatat {
         let mut row_elems = Vec::with_capacity(infos.len());
         let mut cache_line = usize::MAX;
         let mut chars: Vec<char> = Vec::new();
+        let mut tokens: Vec<(usize, usize, Token)> = Vec::new();
         let mut matches: Vec<(usize, usize)> = Vec::new();
         let mut spells: Vec<(usize, usize)> = Vec::new();
         let spell_on = self.config.spell;
+        let syntax_lang = self.syntax;
         for info in &infos {
             if info.line != cache_line {
                 cache_line = info.line;
                 let l = self.ed.buf.line(info.line);
                 chars = l.chars().collect();
+                tokens = syntax::highlight_chars(syntax_lang, &chars);
                 matches = re.as_ref().map(|re| match_cols(re, l)).unwrap_or_default();
                 // cached per line text, so Windows is only asked about new lines
                 spells = if spell_on {
@@ -3693,6 +3832,7 @@ impl Render for Mencatat {
             row_elems.push(self.render_row(
                 info,
                 &chars,
+                &tokens,
                 &matches,
                 &spells,
                 sel,

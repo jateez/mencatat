@@ -22,6 +22,12 @@ pub const COMMANDS: &[(&str, &str, bool)] = &[
     ("tabp", "previous tab", false),
     ("settings", "open settings panel (Ctrl-,)", false),
     ("config", "open config.json in a tab", false),
+    (
+        "syntax",
+        "pick syntax / file type (json, sql, md...)",
+        false,
+    ),
+    ("ft", "set file type (:ft json, :ft sql, :ft md)", false),
     ("theme", "switch colour theme", false),
     ("font", "switch editor font", false),
     ("fontsize", "set font size (:fs 15)", true),
@@ -101,6 +107,7 @@ pub enum ExCmd {
     Theme(Option<String>),
     Font(Option<String>),
     FontSize(String),
+    Syntax(Option<String>),
     Settings,
     ConfigFile,
     Help,
@@ -274,6 +281,7 @@ pub fn run(ed: &mut Editor, line: &str) -> Result<ExCmd, String> {
         "theme" | "colo" | "colorscheme" => ExCmd::Theme(arg_opt),
         "font" | "guifont" => ExCmd::Font(arg_opt),
         "fontsize" | "fs" => ExCmd::FontSize(arg.to_string()),
+        "syntax" | "syn" | "ft" | "filetype" => ExCmd::Syntax(arg_opt),
         "noh" | "nohl" | "nohlsearch" => {
             ed.hlsearch = false;
             ExCmd::Done
