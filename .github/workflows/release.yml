@@ -1,22 +1,12 @@
 name: Release
 
-# - Push to `release` or `release/**`: runs tests, builds the release exe, and
-#   publishes/updates a pre-release (`v<version>-rc`) for verification before
-#   merging into `main`.
+# - Manual run (`workflow_dispatch`): runs tests, builds the release exe +
+#   installer, and publishes/updates a pre-release (`v<version>-rc`).
 # - Push a version tag `v*.*.*` on `main`: verifies it matches Cargo.toml and
 #   publishes the final GitHub Release.
 on:
   push:
-    branches: [release, "release/**"]
     tags: ["v*.*.*"]
-    paths:
-      - Cargo.toml
-      - Cargo.lock
-      - build.rs
-      - "src/**"
-      - "assets/**"
-      - "installer/**"
-      - .github/workflows/release.yml
   workflow_dispatch:
 
 permissions:

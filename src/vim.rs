@@ -631,16 +631,22 @@ pub fn build_search_regex(pat: &str) -> Option<Regex> {
         .ok()
 }
 
-/// Char-column ranges of all matches of `re` in `line`.
+/// Char-column ranges of all matches of `re` in `line` (single-pass O(N)).
 pub fn match_cols(re: &Regex, line: &str) -> Vec<(usize, usize)> {
-    re.find_iter(line)
-        .filter(|m| m.start() != m.end() || m.start() < line.len())
-        .map(|m| {
-            let s = line[..m.start()].chars().count();
-            let e = s + line[m.start()..m.end()].chars().count();
-            (s, e.max(s + 1))
-        })
-        .collect()
+    let mut out = Vec::new();
+    let mut last_byte = 0usize;
+    let mut last_char = 0usize;
+    for m in re.find_iter(line) {
+        if m.start() == m.end() && m.start() >= line.len() {
+            continue;
+        }
+        let s = last_char + line[last_byte..m.start()].chars().count();
+        let e = s + line[m.start()..m.end()].chars().count();
+        last_byte = m.end();
+        last_char = e;
+        out.push((s, e.max(s + 1)));
+    }
+    out
 }
 
 /// One recorded splice: the `new_count` lines starting at `start` replaced `old`.
@@ -977,12 +983,12 @@ impl Editor {
         }
     }
 
-    fn clamp_cursor(&mut self) {
+    pub fn clamp_cursor(&mut self) {
         self.cursor.row = self.cursor.row.min(self.buf.last_row());
         self.cursor.col = self.cursor.col.min(self.max_col(self.cursor.row));
     }
 
-    fn set_cursor(&mut self, p: Pos) {
+    pub fn set_cursor(&mut self, p: Pos) {
         self.cursor = p;
         self.clamp_cursor();
         self.want_col = self.cursor.col;
@@ -1419,7 +1425,7 @@ impl Editor {
         Some(cur)
     }
 
-    fn word_under_cursor(&self) -> Option<String> {
+    fn word_under_cursor(&self) -> Option<(String, usize)> {
         let chars: Vec<char> = self.buf.line(self.cursor.row).chars().collect();
         let mut c = self.cursor.col;
         while c < chars.len() && class(chars[c], false) != Class::Word {
@@ -1436,7 +1442,7 @@ impl Editor {
         while e < chars.len() && class(chars[e], false) == Class::Word {
             e += 1;
         }
-        Some(chars[s..e].iter().collect())
+        Some((chars[s..e].iter().collect(), s))
     }
 
     /// Where `m` (repeated `count` times) takes the cursor.
@@ -1525,12 +1531,12 @@ impl Editor {
                 self.search_from(p, fwd != rev, n)?
             }
             Motion::SearchWord(fwd) => {
-                let Some(word) = self.word_under_cursor() else {
+                let Some((word, word_start)) = self.word_under_cursor() else {
                     self.error("E348: No string under cursor");
                     return None;
                 };
                 self.last_search = Some((format!("\\b{}\\b", regex::escape(&word)), fwd));
-                let start = if fwd { p } else { Pos::new(p.row, p.col) };
+                let start = Pos::new(p.row, word_start);
                 self.search_from(start, fwd, n)?
             }
             Motion::ScreenTop | Motion::ScreenMid | Motion::ScreenBottom => {
@@ -3122,6 +3128,10 @@ mod tests {
             Pos::new(2, 0),
             "smartcase: lowercase pattern ignores case"
         );
+        // `#` from the middle of a word jumps to the previous occurrence, not the start of itself
+        let mut e2 = ed("alpha beta alpha");
+        keys(&mut e2, &mut c, "13l#");
+        assert_eq!(e2.cursor, Pos::new(0, 0));
     }
 
     #[test]

@@ -75,6 +75,10 @@ fn config_path() -> Option<PathBuf> {
 }
 
 impl Config {
+    pub fn path() -> Option<PathBuf> {
+        config_path()
+    }
+
     pub fn load() -> Self {
         config_path()
             .and_then(|p| std::fs::read_to_string(p).ok())

@@ -53,6 +53,7 @@ mod icons {
     pub const REPLACE: &str = "\u{f0201}"; // nf-md-find_replace
     pub const LOADING: &str = "\u{f110}"; // nf-fa-spinner
     pub const CLOSE: &str = "\u{f00d}"; // nf-fa-close
+    pub const SETTINGS: &str = "\u{f013}"; // nf-fa-cog
 }
 
 struct Clip<'a>(&'a mut App);
@@ -142,6 +143,7 @@ fn fuzzy_score(item: &str, q: &str) -> Option<usize> {
 
 enum Overlay {
     Picker(Picker),
+    Settings(usize),
     Help,
     Find(FindPanel),
 }
@@ -571,10 +573,20 @@ impl Mencatat {
         self.rows.clear();
     }
 
+    fn dismiss_doc_overlays(&mut self) {
+        self.spell_target = None;
+        match &self.overlay {
+            Some(Overlay::Find(_)) => self.close_find(),
+            Some(Overlay::Picker(p)) if p.kind == PickerKind::Spell => self.cancel_picker(),
+            _ => {}
+        }
+    }
+
     fn switch_tab(&mut self, i: usize) {
         if i >= self.tabs.len() || i == self.active {
             return;
         }
+        self.dismiss_doc_overlays();
         let cur = self.take_doc();
         self.tabs[self.active] = Some(cur);
         let next = self.tabs[i]
@@ -591,6 +603,7 @@ impl Mencatat {
     }
 
     fn new_tab(&mut self) {
+        self.dismiss_doc_overlays();
         let blank = self.blank_doc();
         let cur = self.take_doc();
         self.tabs[self.active] = Some(cur);
@@ -630,6 +643,7 @@ impl Mencatat {
 
     /// Closes the active tab without asking; closing the last one quits.
     fn close_tab_now(&mut self, cx: &mut Context<Self>) {
+        self.dismiss_doc_overlays();
         if self.tabs.len() == 1 {
             self.quit_app(cx);
             return;
@@ -1260,6 +1274,9 @@ impl Mencatat {
     // -- find / replace (Ctrl-F, Ctrl-H) ----------------------------------------------
 
     fn open_find(&mut self, replace: bool) {
+        if matches!(self.overlay, Some(Overlay::Picker(_))) {
+            self.cancel_picker();
+        }
         if let Some(Overlay::Find(p)) = &mut self.overlay {
             p.replace_mode |= replace;
             p.in_replace = replace;
@@ -1381,6 +1398,7 @@ impl Mencatat {
         let Ok(re) = Regex::new(&pat) else { return };
         self.ed.replace_at_cursor(&re, &rep);
         if !self.ed.find_from(pat, self.ed.cursor, true, true) {
+            self.ed.clamp_cursor();
             self.ed.info("no more matches");
         }
         if let Some(Overlay::Find(p)) = &mut self.overlay {
@@ -1707,6 +1725,91 @@ impl Mencatat {
         self.preview_picker();
     }
 
+    // -- settings panel (Ctrl-, / :settings) ------------------------------------
+
+    fn settings_entries(&self) -> Vec<(&'static str, String)> {
+        let on_off = |b: bool| {
+            if b {
+                "on".to_string()
+            } else {
+                "off".to_string()
+            }
+        };
+        vec![
+            ("Theme", self.theme.name.to_string()),
+            ("Font", self.font_family.clone()),
+            ("Font size", format!("{} px", self.config.font_size)),
+            ("Word wrap (Alt-Z)", on_off(self.config.wrap)),
+            ("Line numbers", on_off(self.config.number)),
+            ("Relative line numbers", on_off(self.config.relative_number)),
+            ("Spell check", on_off(self.config.spell)),
+            ("Keyboard shortcuts", "Help →".to_string()),
+            ("Open config.json", "Edit file →".to_string()),
+        ]
+    }
+
+    fn settings_key(&mut self, key: Key, cx: &mut Context<Self>) {
+        let count = self.settings_entries().len();
+        let Some(Overlay::Settings(sel)) = &mut self.overlay else {
+            return;
+        };
+        let current = *sel;
+        match key {
+            Key::Esc | Key::Char('q') | Key::Ctrl('c') => {
+                self.overlay = None;
+            }
+            Key::Down | Key::Char('j') | Key::Ctrl('n') => {
+                *sel = (current + 1) % count;
+            }
+            Key::Up | Key::Char('k') | Key::Ctrl('p') => {
+                *sel = (current + count - 1) % count;
+            }
+            Key::Enter | Key::Char(' ') | Key::Right | Key::Char('l') => {
+                self.activate_setting(current, true, cx);
+            }
+            Key::Left | Key::Char('h') => {
+                self.activate_setting(current, false, cx);
+            }
+            _ => {}
+        }
+    }
+
+    fn activate_setting(&mut self, index: usize, forward: bool, cx: &mut Context<Self>) {
+        match index {
+            0 => self.open_picker(PickerKind::Theme),
+            1 => self.open_picker(PickerKind::Font),
+            2 => {
+                let step = if forward { 1.0 } else { -1.0 };
+                self.config.font_size = (self.config.font_size + step).clamp(8.0, 48.0);
+                self.config.save();
+            }
+            3 => self.toggle_wrap(),
+            4 => {
+                self.config.number = !self.config.number;
+                self.config.save();
+            }
+            5 => {
+                self.config.relative_number = !self.config.relative_number;
+                self.config.save();
+            }
+            6 => self.set_spell(!self.config.spell),
+            7 => self.overlay = Some(Overlay::Help),
+            8 => {
+                self.overlay = None;
+                self.open_config_file(cx);
+            }
+            _ => {}
+        }
+    }
+
+    fn open_config_file(&mut self, cx: &mut Context<Self>) {
+        self.config.save();
+        match Config::path() {
+            Some(path) => self.open_in_tab(path, cx),
+            None => self.ed.error("could not locate config.json"),
+        }
+    }
+
     // -- input ------------------------------------------------------------------
 
     fn to_key(ks: &Keystroke) -> Option<Key> {
@@ -1769,6 +1872,40 @@ impl Mencatat {
         cx.stop_propagation();
 
         if matches!(self.overlay, Some(Overlay::Find(_))) && self.find_key(ks, cx) {
+            cx.notify();
+            return;
+        }
+
+        // Ctrl-, toggles Settings even when another modal is open.
+        if m.control && !m.alt && ks.key == "," {
+            if matches!(self.overlay, Some(Overlay::Picker(_))) {
+                self.cancel_picker();
+            }
+            self.overlay = match self.overlay {
+                Some(Overlay::Settings(_)) => None,
+                _ => Some(Overlay::Settings(0)),
+            };
+            cx.notify();
+            return;
+        }
+
+        // Modal overlays own all remaining keystrokes (including Ctrl-P/N/U/C) so
+        // global shortcuts like Ctrl-P (Print) or Ctrl-W (Close tab) never hijack them.
+        if matches!(
+            self.overlay,
+            Some(Overlay::Picker(_) | Overlay::Settings(_) | Overlay::Help)
+        ) {
+            let Some(key) = Self::to_key(ks) else { return };
+            match &self.overlay {
+                Some(Overlay::Picker(_)) => self.picker_key(key, cx),
+                Some(Overlay::Settings(_)) => self.settings_key(key, cx),
+                Some(Overlay::Help) => {
+                    if matches!(key, Key::Esc | Key::Char('q') | Key::Enter | Key::Ctrl('c')) {
+                        self.overlay = None;
+                    }
+                }
+                _ => {}
+            }
             cx.notify();
             return;
         }
@@ -1856,26 +1993,22 @@ impl Mencatat {
 
         let Some(key) = Self::to_key(ks) else { return };
 
-        match &self.overlay {
-            Some(Overlay::Picker(_)) => {
-                self.picker_key(key, cx);
-                cx.notify();
-                return;
-            }
-            Some(Overlay::Help) => {
-                if matches!(key, Key::Esc | Key::Char('q') | Key::Enter | Key::Ctrl('c')) {
-                    self.overlay = None;
-                }
-                cx.notify();
-                return;
-            }
-            Some(Overlay::Find(_)) | None => {}
-        }
-
         if self.loading {
             // nothing to edit yet; tab keys and shortcuts above still work
             if let Key::Char(':') = key {
                 self.ed.info("still loading…");
+            }
+            cx.notify();
+            return;
+        }
+
+        if self.ed.mode == Mode::Command && self.ed.cmd_prefix == ':' && matches!(key, Key::Tab) {
+            if let Some(&(name, _, takes_arg)) = ex::suggest(&self.ed.cmdline, 1).first() {
+                self.ed.cmdline = if takes_arg {
+                    format!("{name} ")
+                } else {
+                    name.to_string()
+                };
             }
             cx.notify();
             return;
@@ -2026,13 +2159,18 @@ impl Mencatat {
                 _ => self.ed.info(format!("fontsize={}", self.config.font_size)),
             },
             ExCmd::Help => self.overlay = Some(Overlay::Help),
+            ExCmd::Settings => self.overlay = Some(Overlay::Settings(0)),
+            ExCmd::ConfigFile => self.open_config_file(cx),
             ExCmd::Recent => self.open_picker(PickerKind::Recent),
         }
     }
 
     fn on_mouse_down(&mut self, ev: &MouseDownEvent, window: &mut Window, cx: &mut Context<Self>) {
         window.focus(&self.focus, cx);
-        if matches!(self.overlay, Some(Overlay::Picker(_) | Overlay::Help)) {
+        if matches!(
+            self.overlay,
+            Some(Overlay::Picker(_) | Overlay::Settings(_) | Overlay::Help)
+        ) {
             return;
         }
         let y = f32::from(ev.position.y) - PAD_Y - self.tab_bar_h;
@@ -2066,17 +2204,30 @@ impl Mencatat {
         if matches!(self.ed.mode, Mode::Command | Mode::Search) {
             self.ed.mode = Mode::Normal;
         }
-        let max = if self.ed.mode == Mode::Insert {
-            line.chars().count()
-        } else {
-            line.chars().count().saturating_sub(1)
-        };
-        self.ed.cursor = Pos::new(row.line, col.min(max));
+        self.ed.set_cursor(Pos::new(row.line, col));
         cx.notify();
     }
 
     fn on_scroll(&mut self, ev: &ScrollEvent, _window: &mut Window, cx: &mut Context<Self>) {
         let dy = f32::from(ev.delta.pixel_delta(px(self.line_h)).y);
+        match &mut self.overlay {
+            Some(Overlay::Picker(p)) => {
+                if !p.filtered.is_empty() && dy != 0.0 {
+                    let step: isize = if dy < 0.0 { 1 } else { -1 };
+                    let next = (p.selected as isize + step)
+                        .clamp(0, p.filtered.len().saturating_sub(1) as isize)
+                        as usize;
+                    if next != p.selected {
+                        p.selected = next;
+                        self.preview_picker();
+                        cx.notify();
+                    }
+                }
+                return;
+            }
+            Some(Overlay::Settings(_) | Overlay::Help) => return,
+            Some(Overlay::Find(_)) | None => {}
+        }
         if ev.modifiers.control {
             self.scroll_accum += dy;
             if self.scroll_accum.abs() >= self.line_h {
@@ -2594,6 +2745,23 @@ impl Mencatat {
                     ),
             )
             .child(
+                self.chip(icons::SETTINGS, "", "Settings")
+                    .cursor_pointer()
+                    .text_color(c(t.muted))
+                    .hover(|s| s.bg(c(t.status_mid)).text_color(c(t.fg)))
+                    .on_mouse_down(
+                        MouseButton::Left,
+                        cx.listener(|this, _: &MouseDownEvent, _, cx| {
+                            cx.stop_propagation();
+                            this.overlay = match this.overlay {
+                                Some(Overlay::Settings(_)) => None,
+                                _ => Some(Overlay::Settings(0)),
+                            };
+                            cx.notify();
+                        }),
+                    ),
+            )
+            .child(
                 self.chip(eol_icon, "", eol)
                     .cursor_pointer()
                     .hover(|s| s.bg(c(t.status_mid)))
@@ -2605,6 +2773,7 @@ impl Mencatat {
                                 LineEnding::Lf => LineEnding::Crlf,
                                 LineEnding::Crlf => LineEnding::Lf,
                             };
+                            this.ed.saved_version = this.ed.saved_version.wrapping_sub(1);
                             this.ed.info(format!(
                                 "fileformat={}",
                                 match this.line_ending {
@@ -2709,7 +2878,7 @@ impl Mencatat {
                     cx.stop_propagation();
                     match this.overlay {
                         Some(Overlay::Picker(_)) => this.cancel_picker(),
-                        Some(Overlay::Help) => this.overlay = None,
+                        Some(Overlay::Settings(_) | Overlay::Help) => this.overlay = None,
                         _ => {}
                     }
                     cx.notify();
@@ -2742,6 +2911,7 @@ impl Mencatat {
                         .items_center()
                         .flex_1()
                         .min_w(px(0.0))
+                        .overflow_hidden()
                         .px(px(6.0))
                         .rounded(px(3.0))
                         .bg(c(t.bg))
@@ -2767,6 +2937,8 @@ impl Mencatat {
                         .children(self.glyph(icon, ""))
                         .child(
                             div()
+                                .flex_1()
+                                .min_w(px(0.0))
                                 .pl(px(self.char_w * 0.6))
                                 .whitespace_nowrap()
                                 .overflow_hidden()
@@ -2995,8 +3167,76 @@ impl Mencatat {
                     ),
                 )
             }
+            Overlay::Settings(selected) => {
+                let selected = *selected;
+                let items = self.settings_entries();
+                let rows = items.into_iter().enumerate().map(|(i, (label, value))| {
+                    let mut row = div()
+                        .flex()
+                        .flex_row()
+                        .items_center()
+                        .justify_between()
+                        .px(px(8.0))
+                        .py(px(3.0))
+                        .rounded(px(4.0))
+                        .cursor_pointer()
+                        .on_mouse_move(cx.listener(move |this, _: &gpui::MouseMoveEvent, _, cx| {
+                            if let Some(Overlay::Settings(sel)) = &mut this.overlay
+                                && *sel != i
+                            {
+                                *sel = i;
+                                cx.notify();
+                            }
+                        }))
+                        .on_mouse_down(
+                            MouseButton::Left,
+                            cx.listener(move |this, _: &MouseDownEvent, _, cx| {
+                                cx.stop_propagation();
+                                this.activate_setting(i, true, cx);
+                                cx.notify();
+                            }),
+                        )
+                        .on_mouse_down(
+                            MouseButton::Right,
+                            cx.listener(move |this, _: &MouseDownEvent, _, cx| {
+                                cx.stop_propagation();
+                                this.activate_setting(i, false, cx);
+                                cx.notify();
+                            }),
+                        )
+                        .child(div().text_color(c(t.fg)).child(label))
+                        .child(div().text_color(c(t.gutter_active)).child(value));
+                    if i == selected {
+                        row = row.bg(t.sel());
+                    }
+                    row
+                });
+                let max_list_h = (height - self.line_h * 5.0).max(140.0);
+                Some(
+                    shell.child(
+                        panel(
+                            icons::SETTINGS,
+                            "Settings".into(),
+                            "click / ↑↓ ⏎  ·  Ctrl-,  esc".into(),
+                        )
+                        .child(
+                            div()
+                                .id("settings-items")
+                                .flex()
+                                .flex_col()
+                                .max_h(px(max_list_h))
+                                .overflow_y_scroll()
+                                .children(rows),
+                        ),
+                    ),
+                )
+            }
             Overlay::Help => {
                 let rows: &[(&str, &str)] = &[
+                    (
+                        "Ctrl-,  :settings  :config",
+                        "settings menu & open config.json",
+                    ),
                     ("h j k l  w b e  W B E  ge", "move by char / word"),
                     (
                         "0 ^ $  gg G  {n}G  :{n}",
@@ -3021,22 +3261,19 @@ impl Mencatat {
                     ("v V  o", "visual / visual line, swap end"),
                     ("/ ? n N * #  :noh", "search (smartcase regex)"),
                     (":s/a/b/g  :%s  :'<,'>s", "substitute"),
+                    (":w :q :wq :x :e :e! :enew", "files (Ctrl-S, Ctrl-O too)"),
                     (
-                        ":w :q :wq :x :e file :e! :enew",
-                        "files (Ctrl-S, Ctrl-O too)",
-                    ),
-                    (
-                        "gt gT {n}gt  :tabe file  :tabc  :qa",
+                        "gt gT {n}gt  :tabe  :tabc  :qa",
                         "tabs (Ctrl-T, Ctrl-W, Ctrl-Tab)",
                     ),
                     ("Ctrl-F  Ctrl-H  F3 Shift-F3", "find / replace panel"),
                     (
-                        "  Alt-C Alt-W Alt-R  Alt-A",
-                        "  case, word, regex, replace all",
+                        "Alt-C / Alt-W / Alt-R / Alt-A",
+                        "find: case, word, regex, replace all",
                     ),
                     (":set spell  ]s [s  z=", "spell check, next/prev, suggest"),
                     ("Ctrl-P  :hardcopy", "print"),
-                    (":theme [name]  :font [name]  :fs N", "appearance"),
+                    (":theme  :font  :fs N", "appearance (: + Tab completes)"),
                     (
                         ":set wrap nu rnu ff=dos|unix",
                         "options (Alt-Z toggles wrap)",
@@ -3049,7 +3286,8 @@ impl Mencatat {
                     .map(|(k, d)| format!("␣{k} {d}"))
                     .collect::<Vec<_>>()
                     .join("   ");
-                let key_w = px(self.char_w * 38.0);
+                let panel_w = (width - 40.0).clamp(280.0, 680.0);
+                let key_w = px((panel_w * 0.46).clamp(160.0, 300.0));
                 Some(
                     shell.child(
                         panel(
@@ -3057,6 +3295,7 @@ impl Mencatat {
                             "Keys".into(),
                             "y/d/p ↔ Windows clipboard  esc".into(),
                         )
+                        .w(px(panel_w))
                         .child(
                             div()
                                 .id("help-scroll")
@@ -3064,18 +3303,27 @@ impl Mencatat {
                                 .overflow_y_scroll()
                                 .flex()
                                 .flex_col()
+                                .gap(px(1.0))
                                 .children(rows.iter().map(|(k, d)| {
                                     div()
                                         .flex()
                                         .flex_row()
+                                        .items_start()
                                         .child(
                                             div()
                                                 .w(key_w)
+                                                .pr(px(10.0))
                                                 .flex_none()
                                                 .text_color(c(t.gutter_active))
                                                 .child(k.to_string()),
                                         )
-                                        .child(div().text_color(c(t.fg)).child(d.to_string()))
+                                        .child(
+                                            div()
+                                                .flex_1()
+                                                .min_w(px(0.0))
+                                                .text_color(c(t.fg))
+                                                .child(d.to_string()),
+                                        )
                                 }))
                                 .child(
                                     div()
@@ -3090,6 +3338,91 @@ impl Mencatat {
                 )
             }
         }
+    }
+
+    /// Floating command suggestions shown directly above `:` while typing an Ex command.
+    fn render_cmd_suggestions(&self, width: f32, cx: &mut Context<Self>) -> Option<gpui::Div> {
+        if self.ed.mode != Mode::Command || self.ed.cmd_prefix != ':' || self.overlay.is_some() {
+            return None;
+        }
+        let items = ex::suggest(&self.ed.cmdline, 8);
+        if items.is_empty() {
+            return None;
+        }
+        let t = self.theme;
+        let box_w = (width - 24.0).clamp(240.0, 480.0);
+        let rows = items
+            .into_iter()
+            .enumerate()
+            .map(|(i, (name, desc, takes_arg))| {
+                div()
+                    .flex()
+                    .flex_row()
+                    .items_center()
+                    .gap(px(10.0))
+                    .px(px(8.0))
+                    .py(px(2.0))
+                    .rounded(px(3.0))
+                    .cursor_pointer()
+                    .when(i == 0, |d| d.bg(t.sel()))
+                    .hover(|s| s.bg(c(t.status_mid)))
+                    .on_mouse_down(
+                        MouseButton::Left,
+                        cx.listener(move |this, _: &MouseDownEvent, window, cx| {
+                            cx.stop_propagation();
+                            if takes_arg {
+                                this.ed.cmdline = format!("{name} ");
+                            } else {
+                                this.ed.mode = Mode::Normal;
+                                this.ed.cmdline.clear();
+                                match ex::run(&mut this.ed, name) {
+                                    Err(msg) => this.ed.error(msg),
+                                    Ok(cmd) => this.run_ex(cmd, window, cx),
+                                }
+                            }
+                            cx.notify();
+                        }),
+                    )
+                    .child(
+                        div()
+                            .w(px(130.0))
+                            .flex_none()
+                            .text_color(c(if i == 0 { t.fg } else { t.gutter_active }))
+                            .child(format!(":{name}")),
+                    )
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w(px(0.0))
+                            .whitespace_nowrap()
+                            .overflow_hidden()
+                            .text_color(c(t.muted))
+                            .child(desc),
+                    )
+                    .when(i == 0, |d| {
+                        d.child(div().flex_none().text_color(c(t.muted)).child("Tab"))
+                    })
+            });
+        Some(
+            div()
+                .absolute()
+                .bottom(px(self.line_h + 4.0))
+                .left(px(8.0))
+                .w(px(box_w))
+                .p(px(4.0))
+                .flex()
+                .flex_col()
+                .bg(c(t.panel))
+                .border_1()
+                .border_color(c(t.border))
+                .rounded(px(6.0))
+                .shadow(t.hard_shadow(3.0))
+                .on_mouse_down(
+                    MouseButton::Left,
+                    cx.listener(|_, _: &MouseDownEvent, _, cx| cx.stop_propagation()),
+                )
+                .children(rows),
+        )
     }
 }
 
@@ -3237,6 +3570,7 @@ impl Render for Mencatat {
 
         let status = self.render_status(cx);
         let cmdline = self.render_cmdline();
+        let cmd_suggestions = self.render_cmd_suggestions(width, cx);
         let overlay = self.render_overlay(width, height, cx);
         let tab_bar = self.render_tabs(cx);
         let body = if self.loading {
@@ -3278,6 +3612,7 @@ impl Render for Mencatat {
             .child(body)
             .child(status)
             .child(cmdline)
+            .children(cmd_suggestions)
             .children(overlay)
     }
 }

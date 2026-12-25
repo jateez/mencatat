@@ -3,6 +3,65 @@
 
 use crate::vim::Editor;
 
+/// Built-in `:` commands for live autocomplete suggestions above the command line.
+pub const COMMANDS: &[(&str, &str, bool)] = &[
+    ("w", "save current file", false),
+    ("wq", "save and close tab", false),
+    ("q", "close tab (quit if last)", false),
+    ("q!", "close tab without saving", false),
+    ("qa", "quit all tabs", false),
+    ("wqa", "save all tabs and quit", false),
+    ("e", "open file (:e path)", true),
+    ("e!", "reload current file from disk", false),
+    ("enew", "new empty buffer", false),
+    ("sav", "save as (:sav path)", true),
+    ("tabe", "open file in new tab (:tabe path)", true),
+    ("tabnew", "open a new tab", false),
+    ("tabc", "close current tab", false),
+    ("tabn", "next tab", false),
+    ("tabp", "previous tab", false),
+    ("settings", "open settings panel (Ctrl-,)", false),
+    ("config", "open config.json in a tab", false),
+    ("theme", "switch colour theme", true),
+    ("font", "switch editor font", true),
+    ("fontsize", "set font size (:fs 15)", true),
+    ("recent", "open recent files picker", false),
+    ("help", "show keyboard shortcuts", false),
+    ("noh", "clear search highlight", false),
+    ("hardcopy", "print current document", false),
+    ("set wrap", "enable word wrap", false),
+    ("set nowrap", "disable word wrap", false),
+    ("set number", "show line numbers", false),
+    ("set nonumber", "hide line numbers", false),
+    ("set relativenumber", "show relative line numbers", false),
+    (
+        "set norelativenumber",
+        "disable relative line numbers",
+        false,
+    ),
+    ("set spell", "enable spell check", false),
+    ("set nospell", "disable spell check", false),
+    ("set ff=unix", "use LF line endings", false),
+    ("set ff=dos", "use CRLF line endings", false),
+];
+
+/// Returns up to `limit` matching `:` commands for the current command-line text.
+pub fn suggest(input: &str, limit: usize) -> Vec<(&'static str, &'static str, bool)> {
+    let q = input.trim_start().to_ascii_lowercase();
+    let mut prefix = Vec::new();
+    let mut contains = Vec::new();
+    for &(name, desc, takes_arg) in COMMANDS {
+        if q.is_empty() || name.starts_with(&q) {
+            prefix.push((name, desc, takes_arg));
+        } else if name.contains(&q) || desc.to_ascii_lowercase().contains(&q) {
+            contains.push((name, desc, takes_arg));
+        }
+    }
+    prefix.extend(contains);
+    prefix.truncate(limit);
+    prefix
+}
+
 #[derive(Debug, PartialEq)]
 pub enum ExCmd {
     Done,
@@ -42,6 +101,8 @@ pub enum ExCmd {
     Theme(Option<String>),
     Font(Option<String>),
     FontSize(String),
+    Settings,
+    ConfigFile,
     Help,
     Recent,
 }
@@ -218,6 +279,8 @@ pub fn run(ed: &mut Editor, line: &str) -> Result<ExCmd, String> {
             ExCmd::Done
         }
         "h" | "help" | "keys" | "map" => ExCmd::Help,
+        "settings" | "prefs" | "preferences" => ExCmd::Settings,
+        "config" => ExCmd::ConfigFile,
         "browse" | "old" | "oldfiles" | "recent" => ExCmd::Recent,
         _ => return Err(format!("E492: Not an editor command: {rest}")),
     })
