@@ -59,8 +59,8 @@ impl Default for Config {
             spell: false,
             default_line_ending: "lf".into(),
             recent_files: Vec::new(),
-            window_width: 960.0,
-            window_height: 640.0,
+            window_width: 900.0,
+            window_height: 600.0,
             session: Vec::new(),
             session_active: 0,
         }

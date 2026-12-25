@@ -2965,6 +2965,7 @@ impl Mencatat {
                             row
                         });
                 let empty = p.filtered.is_empty();
+                let max_list_h = (height - self.line_h * 5.0).max(120.0);
                 Some(
                     shell.child(
                         panel(
@@ -2973,16 +2974,24 @@ impl Mencatat {
                             format!("{}/{}  ↑↓ ⏎ esc", p.filtered.len(), p.items.len()),
                         )
                         .child(div().pb(px(4.0)).child(input))
-                        .when(empty, |d| {
-                            d.child(
-                                div()
-                                    .px(px(6.0))
-                                    .py(px(4.0))
-                                    .text_color(c(t.muted))
-                                    .child("No matching items"),
-                            )
-                        })
-                        .children(items),
+                        .child(
+                            div()
+                                .id("picker-items")
+                                .flex()
+                                .flex_col()
+                                .max_h(px(max_list_h))
+                                .overflow_y_scroll()
+                                .when(empty, |d| {
+                                    d.child(
+                                        div()
+                                            .px(px(6.0))
+                                            .py(px(4.0))
+                                            .text_color(c(t.muted))
+                                            .child("No matching items"),
+                                    )
+                                })
+                                .children(items),
+                        ),
                     ),
                 )
             }
