@@ -58,14 +58,29 @@ jobs:
       - name: Build release exe
         run: cargo build --release --locked
 
-      - name: Package
+      - name: Package & build installer
         shell: pwsh
         run: |
+          $version = (cargo metadata --no-deps --format-version 1 | ConvertFrom-Json).packages[0].version
           New-Item -ItemType Directory -Force dist | Out-Null
           Copy-Item target/release/mencatat.exe dist/
           Copy-Item README.md, LICENSE dist/
           Compress-Archive -Path dist/* -DestinationPath mencatat-windows-x64.zip -Force
-          $files = @('dist/mencatat.exe', 'mencatat-windows-x64.zip')
+
+          $iscc = (Get-Command iscc -ErrorAction SilentlyContinue).Source
+          if (-not $iscc -and (Test-Path 'C:\Program Files (x86)\Inno Setup 6\ISCC.exe')) {
+            $iscc = 'C:\Program Files (x86)\Inno Setup 6\ISCC.exe'
+          }
+          if (-not $iscc) {
+            choco install innosetup -y --no-progress
+            $iscc = 'C:\Program Files (x86)\Inno Setup 6\ISCC.exe'
+          }
+          $exeAbs = (Resolve-Path target/release/mencatat.exe).Path
+          $outAbs = (Resolve-Path .).Path
+          & $iscc "/DMyAppVersion=$version" "/DMyExePath=$exeAbs" "/DMyOutputDir=$outAbs" "/DMyOutputBaseFilename=mencatat-windows-x64-setup" installer/mencatat.iss
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+          $files = @('dist/mencatat.exe', 'mencatat-windows-x64.zip', 'mencatat-windows-x64-setup.exe')
           $files | ForEach-Object { "{0}  {1}" -f (Get-FileHash $_ -Algorithm SHA256).Hash.ToLower(), (Split-Path $_ -Leaf) } |
             Set-Content -Encoding ascii SHA256SUMS.txt
           Get-Content SHA256SUMS.txt
@@ -76,6 +91,7 @@ jobs:
           path: |
             dist/mencatat.exe
             mencatat-windows-x64.zip
+            mencatat-windows-x64-setup.exe
             SHA256SUMS.txt
 
       - name: Publish GitHub Release
@@ -89,11 +105,11 @@ jobs:
           if ("${{ steps.meta.outputs.prerelease }}" -eq "true") {
             gh release view $tag 2>$null
             if ($LASTEXITCODE -eq 0) {
-              gh release upload $tag dist/mencatat.exe mencatat-windows-x64.zip SHA256SUMS.txt --clobber
+              gh release upload $tag dist/mencatat.exe mencatat-windows-x64.zip mencatat-windows-x64-setup.exe SHA256SUMS.txt --clobber
               gh release edit $tag --title $title --target "${{ github.sha }}" --prerelease
             } else {
-              gh release create $tag dist/mencatat.exe mencatat-windows-x64.zip SHA256SUMS.txt --title $title --target "${{ github.sha }}" --prerelease --generate-notes
+              gh release create $tag dist/mencatat.exe mencatat-windows-x64.zip mencatat-windows-x64-setup.exe SHA256SUMS.txt --title $title --target "${{ github.sha }}" --prerelease --generate-notes
             }
           } else {
-            gh release create $tag dist/mencatat.exe mencatat-windows-x64.zip SHA256SUMS.txt --title $title --generate-notes
+            gh release create $tag dist/mencatat.exe mencatat-windows-x64.zip mencatat-windows-x64-setup.exe SHA256SUMS.txt --title $title --generate-notes
           }
