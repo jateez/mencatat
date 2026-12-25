@@ -3,8 +3,26 @@ name: CI
 on:
   push:
     branches: [main, release, "release/**"]
+    paths:
+      - Cargo.toml
+      - Cargo.lock
+      - build.rs
+      - "src/**"
+      - "assets/**"
+      - "examples/**"
+      - "installer/**"
+      - .github/workflows/ci.yml
   pull_request:
     branches: [main, release, "release/**"]
+    paths:
+      - Cargo.toml
+      - Cargo.lock
+      - build.rs
+      - "src/**"
+      - "assets/**"
+      - "examples/**"
+      - "installer/**"
+      - .github/workflows/ci.yml
   workflow_dispatch:
 
 # a newer push cancels the run it replaces (saves Windows minutes)
